@@ -171,9 +171,9 @@ function isLoggedIn() { return state.session?.authenticated !== false; }
 let liveEvents;
 let loginCarouselTimer;
 const loginSlides = [
-  { kicker: "CLAIMS, MADE CLEAR", title: "Move every claim\nforward with confidence.", body: "A focused workspace for claim intake, progress, and customer updates.", visual: '<div class="hero-card hero-claim"><div class="hero-card-top"><span class="hero-card-icon">✓</span><span>CLAIM SNAPSHOT</span><b>IN REVIEW</b></div><strong>Motor claim</strong><small>Assessment in progress</small><div class="hero-progress"><i></i></div><div class="hero-card-bottom"><span>Case status</span><b>Next: decision review</b></div></div><div class="hero-float hero-float-top">Claim received <b>Just now</b></div><div class="hero-float hero-float-bottom"><i></i> Agent assigned <b>Peter A.</b></div>' },
-  { kicker: "PEOPLE, CONNECTED", title: "Better support\nstarts with a reply.", body: "Keep customers and their agents connected through one secure conversation.", visual: '<div class="hero-chat-card"><div class="hero-chat-head"><span class="hero-avatar">MW</span><div><b>Mary Wambui</b><small>Claims agent · Online</small></div><i></i></div><div class="hero-bubble">I have received your claim and will keep you updated.</div><div class="hero-bubble hero-bubble-mine">Thank you for the update.</div><div class="hero-chat-compose"><span>Write a message…</span><b>↑</b></div></div><div class="hero-float hero-float-bottom"><i></i> Conversation connected</div>' },
-  { kicker: "YOUR COVER, IN CONTROL", title: "Your policies and\nclaims in one place.", body: "A clearer view of your insurance, with the next step always close at hand.", visual: '<div class="hero-policy-card"><div class="hero-policy-top"><span>POLICY OVERVIEW</span><b>ACTIVE</b></div><div class="hero-policy-brand">B<span>Y</span></div><strong>Motor Insurance</strong><small>Cover details, all together</small><div class="hero-policy-rule"></div><div class="hero-policy-bottom"><span>Your insurance</span><b>At a glance</b></div></div><div class="hero-float hero-float-top">Policy information <b>In one place</b></div>' },
+  { image: "/assets/login-scene-coast.svg", alt: "Modern city skyline in the early morning" },
+  { image: "/assets/login-scene-road.svg", alt: "Open road through a green landscape" },
+  { image: "/assets/login-scene-office.svg", alt: "Sunlit modern office interior" },
 ];
 const notifiedClaims = new Set();
 function notifyAgentOfClaim(event) {
@@ -233,8 +233,8 @@ function visibleNavigation() {
 }
 
 function loginModal() {
-  const demo = state.demoAccess?.accounts?.length ? `<details class="demo-access"><summary>Use a demo account</summary><div class="demo-credentials"><p>Shared demo password: <code>${escapeHtml(state.demoAccess.password)}</code></p><div>${state.demoAccess.accounts.map((account) => `<button type="button" class="demo-account" data-demo-email="${escapeHtml(account.email)}" data-demo-password="${escapeHtml(state.demoAccess.password)}"><span>${escapeHtml(account.name || account.profileId)}</span><small>${escapeHtml(account.role)} · ${escapeHtml(account.email)}</small></button>`).join("")}</div></div></details>` : "";
-  return `<main class="auth-screen"><section class="auth-hero"><div class="auth-brand"><span class="auth-brand-mark">${icon.claims}</span><strong>Biz<span>Yako</span></strong><small>INSURANCE WORKSPACE</small></div><div class="auth-hero-copy"><span class="auth-kicker" data-hero-kicker></span><h1 data-hero-title></h1><p data-hero-body></p></div><div class="auth-hero-visual" data-hero-visual></div><div class="auth-carousel-controls"><div>${loginSlides.map((_,index)=>`<button type="button" data-login-slide="${index}" aria-label="Show highlight ${index+1}" aria-pressed="${index===0}"></button>`).join("")}</div><small>BUILT FOR INSURANCE TEAMS</small></div></section><section class="auth-content"><div class="login-modal"><span class="login-overline">SECURE WORKSPACE</span><h2>Welcome back</h2><p>Sign in to continue to your account.</p><form class="login-form"><label>Email address<input name="email" type="email" autocomplete="username" placeholder="name@company.com" required maxlength="254" /></label><label>Password<input name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required maxlength="256" /></label><button class="primary login-submit" type="submit">Sign in <span aria-hidden="true">→</span></button></form><p class="login-error" role="status">${escapeHtml(state.notice)}</p>${demo}<small class="login-security-note"><span>●</span> Secure access for agents and policyholders</small></div><small class="auth-mobile-footer">© BizYako Insurance Workspace</small></section></main>`;
+  const demo = state.demoAccess?.accounts?.length ? `<details class="demo-access"><summary>Use a demo account</summary><div class="demo-credentials"><p>Shared demo password: <code>${escapeHtml(state.demoAccess.password)}</code></p><div>${state.demoAccess.accounts.map((account) => `<button type="button" class="demo-account" data-demo-email="${escapeHtml(account.email)}" data-demo-password="${escapeHtml(state.demoAccess.password)}"><span>${escapeHtml(account.name || account.profileId)}</span><small>${escapeHtml(account.role)} ? ${escapeHtml(account.email)}</small></button>`).join("")}</div></div></details>` : "";
+  return `<main class="auth-screen"><div class="login-carousel" aria-label="Background image carousel">${loginSlides.map((slide,index)=>`<div class="login-carousel-slide${index===0?" is-active":""}" data-carousel-slide="${index}" role="img" aria-label="${slide.alt}" style="background-image:url('${slide.image}')"></div>`).join("")}<div class="login-carousel-shade"></div></div><section class="login-card" aria-labelledby="login-title"><div class="login-card-brand"><span class="auth-brand-mark">${icon.claims}</span><strong>Biz<span>Yako</span></strong></div><h1 id="login-title">Sign in</h1><form class="login-form"><label>Email address<input name="email" type="email" autocomplete="username" placeholder="name@company.com" required maxlength="254" /></label><label>Password<input name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required maxlength="256" /></label><button class="primary login-submit" type="submit">Sign in <span aria-hidden="true">?</span></button></form><p class="login-error" role="status">${escapeHtml(state.notice)}</p>${demo}</section><nav class="login-carousel-controls" aria-label="Choose background image">${loginSlides.map((_,index)=>`<button type="button" data-login-slide="${index}" aria-label="Show background ${index+1}" aria-pressed="${index===0}"></button>`).join("")}</nav></main>`;
 }
 function securityEditor() {
   return `<form class="security-editor"><div class="panel-title">Account security</div><label>Current password<input name="oldPassword" type="password" autocomplete="current-password" required /></label><label>New password<input name="newPassword" type="password" minlength="12" autocomplete="new-password" required /></label><button class="primary" type="submit">Change password</button></form>`;
@@ -607,21 +607,17 @@ async function parseLeadUploadFile(file) {
 }
 function bindEvents() {
   if (loginCarouselTimer) clearInterval(loginCarouselTimer);
-  const hero = document.querySelector(".auth-hero");
-  if (hero) {
+  const carousel = document.querySelector(".login-carousel");
+  if (carousel) {
     let activeSlide = 0;
     const showSlide = (index) => {
       activeSlide = (index + loginSlides.length) % loginSlides.length;
-      const slide = loginSlides[activeSlide];
-      hero.querySelector("[data-hero-kicker]").textContent = slide.kicker;
-      hero.querySelector("[data-hero-title]").textContent = slide.title;
-      hero.querySelector("[data-hero-body]").textContent = slide.body;
-      hero.querySelector("[data-hero-visual]").innerHTML = slide.visual;
-      hero.querySelectorAll("[data-login-slide]").forEach((button,position)=>button.setAttribute("aria-pressed",String(position===activeSlide)));
+      carousel.querySelectorAll("[data-carousel-slide]").forEach((slide, position) => slide.classList.toggle("is-active", position === activeSlide));
+      document.querySelectorAll("[data-login-slide]").forEach((button, position) => button.setAttribute("aria-pressed", String(position === activeSlide)));
     };
-    hero.querySelectorAll("[data-login-slide]").forEach(button=>button.addEventListener("click",()=>{showSlide(Number(button.dataset.loginSlide));clearInterval(loginCarouselTimer);loginCarouselTimer=setInterval(()=>showSlide(activeSlide+1),6500);}));
+    document.querySelectorAll("[data-login-slide]").forEach(button => button.addEventListener("click", () => { showSlide(Number(button.dataset.loginSlide)); clearInterval(loginCarouselTimer); loginCarouselTimer = setInterval(() => showSlide(activeSlide + 1), 7000); }));
     showSlide(0);
-    loginCarouselTimer=setInterval(()=>showSlide(activeSlide+1),6500);
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) loginCarouselTimer = setInterval(() => showSlide(activeSlide + 1), 7000);
   }
   document.querySelectorAll("[data-demo-email]").forEach((button) => button.addEventListener("click", () => {
     const email = document.querySelector('.login-form [name="email"]'); const password = document.querySelector('.login-form [name="password"]');

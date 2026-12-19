@@ -1,4 +1,4 @@
-const CACHE_NAME = "bizyako-shell-v3";
+const CACHE_NAME = "bizyako-shell-v4";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -10,6 +10,9 @@ const APP_SHELL = [
   "./app-icon.svg",
   "./app-icon-192.png",
   "./app-icon-512.png",
+  "./assets/login-scene-coast.svg",
+  "./assets/login-scene-road.svg",
+  "./assets/login-scene-office.svg",
 ];
 
 self.addEventListener("install", (event) => {

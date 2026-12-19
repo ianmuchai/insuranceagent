@@ -18,6 +18,8 @@ npm run dev
 
 The local development database defaults to `./data/bizyako.sqlite`. Without `NODE_ENV=production`, the server seeds sample data for local evaluation. The sample profile names and records are not production identities.
 
+On a fresh development database, the server also creates demo sign-in accounts for the sample administrator, agents, and customers. Use the **Use a demo account** list on the sign-in page to select an account. The shared demo password is `DemoPass123!`. These accounts are created only when no workspace users exist and are never seeded when `NODE_ENV=production`. For production, create the first administrator with `npm run setup-admin`; customer and staff accounts are then provisioned from Settings.
+
 ## Production with Docker
 
 1. Copy `.env.example` to `.env`.

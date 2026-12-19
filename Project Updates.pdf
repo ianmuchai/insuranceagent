@@ -114,7 +114,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
 endobj
 7 0 obj
-<< /Length 3091 >>
+<< /Length 3120 >>
 stream
 BT
 /F1 10 Tf
@@ -153,6 +153,10 @@ T*
 (- `server/database.mjs`: SQLite schema, indexes, organization setup, development) Tj
 T*
 (  fixtures, and account creation.) Tj
+T*
+(- `server/demo-accounts.mjs`: development-only seeded administrator, agent, and customer) Tj
+T*
+(  accounts plus sign-in demo status.) Tj
 T*
 (- `server/integrations.mjs`: provider catalog, generic bearer-token claims outbox, HMAC) Tj
 T*
@@ -206,10 +210,6 @@ T*
 T*
 (  workspace. Assigned agents receive operating-system browser notifications for new) Tj
 T*
-(  claims while the workspace is open; opening an alert takes the agent to the submitted) Tj
-T*
-(  claim.) Tj
-T*
 ET
 BT /F1 8 Tf 500 28 Td (Page 2 of 4) Tj ET
 endstream
@@ -218,12 +218,16 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 9 0 R >>
 endobj
 9 0 obj
-<< /Length 2820 >>
+<< /Length 3077 >>
 stream
 BT
 /F1 10 Tf
 55 790 Td
 14 TL
+(  claims while the workspace is open; opening an alert takes the agent to the submitted) Tj
+T*
+(  claim.) Tj
+T*
 (- Optional SMS, WhatsApp, and email delivery. External credentials are only read from) Tj
 T*
 (  backend environment variables.) Tj
@@ -241,6 +245,12 @@ T*
 (- Development uses sample records. Production mode creates a clean workspace and does) Tj
 T*
 (  not insert demo customer, lead, claim, or task records.) Tj
+T*
+(- Fresh development databases get shared-password demo accounts for the sample) Tj
+T*
+(  administrator, all three agents, and all seeded customers. The sign-in page lists them) Tj
+T*
+(  and supports one-click account selection. Production mode never seeds demo users.) Tj
 T*
 T*
 T*
@@ -296,6 +306,27 @@ T*
 (provider's encrypted environment configuration.) Tj
 T*
 T*
+(For local development, fresh databases show the sample account list on the login page. The) Tj
+T*
+(shared demo password is DemoPass123!. Production account setup remains an explicit) Tj
+T*
+(administrator bootstrap and account-provisioning flow.) Tj
+T*
+ET
+BT /F1 8 Tf 500 28 Td (Page 3 of 4) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 11 0 R >>
+endobj
+11 0 obj
+<< /Length 2865 >>
+stream
+BT
+/F1 10 Tf
+55 790 Td
+14 TL
+T*
 (A production deployment requires a persistent-volume Node host. Static-only hosting does not) Tj
 T*
 (run the SQLite backend. SQLite is configured for a single application instance; horizontal) Tj
@@ -309,20 +340,6 @@ T*
 (API groups) Tj
 T*
 T*
-ET
-BT /F1 8 Tf 500 28 Td (Page 3 of 4) Tj ET
-endstream
-endobj
-10 0 obj
-<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 11 0 R >>
-endobj
-11 0 obj
-<< /Length 2477 >>
-stream
-BT
-/F1 10 Tf
-55 790 Td
-14 TL
 T*
 (- `/api/auth/*`: session status, sign-in, sign-out, password change, administrator) Tj
 T*
@@ -410,12 +427,12 @@ xref
 0000000363 00000 n 
 0000003122 00000 n 
 0000003248 00000 n 
-0000006391 00000 n 
-0000006517 00000 n 
-0000009389 00000 n 
-0000009517 00000 n 
+0000006420 00000 n 
+0000006546 00000 n 
+0000009675 00000 n 
+0000009803 00000 n 
 trailer
 << /Size 12 /Root 1 0 R >>
 startxref
-12047
+12721
 %%EOF

@@ -6,6 +6,7 @@ import { createSession,clearSessionCookie,cleanSession,digestToken,getSession,ha
 import { buildCommissionLedger,buildDashboardMetrics,buildEmployeeReports,buildRenewalRows,compareQuotes,importLeadRows,normalizeLeadRow } from "../src/insuranceCore.mjs";
 import { integrationStatus,providerCatalog,verifyWebhookSignature } from "./integrations.mjs";
 import { deliverMessage,deliveryConfiguration } from "./delivery.mjs";
+import { demoAccessDetails } from "./demo-accounts.mjs";
 import { agents,audit,body,claims,csrf,customers,date,fail,json,leads,messages,need,notifications,notify,number,profilePolicy,profileUser,publish,subscribe,text,transaction } from "./api-common.mjs";
 
 const stages=["New","Follow Up","Quotation","Negotiation","Won","Lost"];
@@ -26,7 +27,7 @@ function enforceDeliveryRate(session){const count=db.prepare("SELECT COUNT(*) AS
 export async function handleApi(req,res,url,s){
  let match;
  const path=url.pathname,method=req.method;
- if(path==="/api/health"&&method==="GET")return json(res,200,{status:"ok",database:db.prepare("SELECT 1 AS ok").get().ok===1,node:process.versions.node});
+ if(path==="/api/health"&&method==="GET")return json(res,200,{status:"ok",database:db.prepare("SELECT 1 AS ok").get().ok===1,node:process.versions.node,demoAccess:demoAccessDetails()});
  if(path==="/api/auth/me"&&method==="GET")return json(res,200,{authenticated:Boolean(s),user:s?cleanSession(s):null});
  if(path==="/api/auth/login"&&method==="POST"){
    const data=await body(req);const email=text(data.email,254,true).toLowerCase();const password=text(data.password,256,true);const ip=req.socket.remoteAddress||"unknown";const key=createHash("sha256").update(`${email}|${ip}`).digest("hex");const old=db.prepare("SELECT * FROM login_attempts WHERE attempt_key=?").get(key);if(old?.blocked_until>Date.now())fail(429,"Sign-in is temporarily locked. Try again later.");const user=db.prepare("SELECT * FROM users WHERE organization_id=? AND email=? AND is_active=1").get(ORG_ID,email);if(!user||!await verifyPassword(password,user.password_hash)){const failures=old&&Date.now()-old.window_started<900000?old.failures+1:1;db.prepare("INSERT INTO login_attempts(attempt_key,failures,window_started,blocked_until) VALUES(?,?,?,?) ON CONFLICT(attempt_key) DO UPDATE SET failures=excluded.failures,window_started=excluded.window_started,blocked_until=excluded.blocked_until").run(key,failures,Date.now(),failures>=5?Date.now()+900000:0);fail(401,"Email or password is incorrect.");}db.prepare("DELETE FROM login_attempts WHERE attempt_key=?").run(key);db.prepare("UPDATE users SET last_login_at=? WHERE id=?").run(n(),user.id);if(s)revokeSession(parseCookie(req.headers.cookie));const created=createSession(user.id);const fresh=getSession(created.token);setSessionCookie(res,created.token);db.prepare("INSERT INTO audit_log(id,organization_id,actor_user_id,action,resource_type) VALUES(?,?,?,?,?)").run(randomUUID(),fresh.organizationId,fresh.id,"auth.login","session");return json(res,200,{user:cleanSession(fresh)});

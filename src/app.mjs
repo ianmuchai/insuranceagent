@@ -60,7 +60,7 @@ const state = {
     commissionTracking: true,
     quoteSummaries: false,
   },
-  notice: "All systems ready.",
+  notice: "",
   uploadSummary: "CSV, XLS, and XLSX lead uploads are ready.",
   session: { role: "agent", profileId: "a1", authenticated: false },
   loginOpen: true,
@@ -69,6 +69,7 @@ const state = {
   assistantTab: "choices",
   assistantHistory: [],
   assistantEnabled: false,
+  demoAccess: null,
   employeeReports: [],
   provisionedUsers: [],
   integrationOutbox: [],
@@ -208,6 +209,7 @@ function connectLiveEvents() {
 }
 async function initializeBackend() {
   try {
+    const health = await apiRequest("/api/health"); state.demoAccess = health.demoAccess || null;
     const user = await restoreSession();
     if (!user) { state.session.authenticated = false; state.loginOpen = true; render(); return; }
     state.session = { ...user, role: user.role === "customer" ? "user" : "agent", authenticated: true };
@@ -225,7 +227,8 @@ function visibleNavigation() {
 }
 
 function loginModal() {
-  return `<main class="auth-screen"><section class="login-modal"><div class="login-mark">${icon.home}</div><p class="eyebrow">BIZYAKO WORKSPACE</p><h1>Sign in</h1><p>Use an account provisioned for this workspace.</p><form class="login-form"><label>Email address<input name="email" type="email" autocomplete="username" required maxlength="254" /></label><label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="256" /></label><button class="primary login-submit" type="submit">Sign in</button></form><p class="login-error" role="status">${escapeHtml(state.notice)}</p></section></main>`;
+  const demo = state.demoAccess?.accounts?.length ? `<details class="demo-access"><summary>Use a demo account</summary><div class="demo-credentials"><p>Shared demo password: <code>${escapeHtml(state.demoAccess.password)}</code></p><div>${state.demoAccess.accounts.map((account) => `<button type="button" class="demo-account" data-demo-email="${escapeHtml(account.email)}" data-demo-password="${escapeHtml(state.demoAccess.password)}"><span>${escapeHtml(account.name || account.profileId)}</span><small>${escapeHtml(account.role)} · ${escapeHtml(account.email)}</small></button>`).join("")}</div></div></details>` : "";
+  return `<main class="auth-screen"><section class="auth-brand-panel"><div class="auth-brand"><span class="auth-brand-mark">${icon.claims}</span><strong>Biz<span>Yako</span></strong><small>INSURANCE WORKSPACE</small></div><span class="auth-kicker">CLAIMS, COVER AND CUSTOMER CARE</span><h1>Insurance work,<br/>made clearer.</h1><p>One secure workspace for claim operations, policyholders, and the agents who support them.</p><div class="auth-feature-list"><div><span>01</span><strong>Claims at a glance</strong><small>Track intake, assessment, and updates.</small></div><div><span>02</span><strong>People connected</strong><small>Keep agents and customers in one conversation.</small></div><div><span>03</span><strong>Built for daily work</strong><small>Access the workspace on desktop or mobile.</small></div></div><small class="auth-footer">Secure workspace access · Account activity is protected</small></section><section class="auth-content"><div class="login-modal"><div class="login-mobile-brand"><span class="auth-brand-mark">${icon.claims}</span><strong>Biz<span>Yako</span></strong></div><span class="login-overline">ACCOUNT ACCESS</span><h2>Welcome back</h2><p>Sign in with your workspace account to continue.</p><form class="login-form"><label>Email address<input name="email" type="email" autocomplete="username" placeholder="name@company.com" required maxlength="254" /></label><label>Password<input name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required maxlength="256" /></label><button class="primary login-submit" type="submit">Sign in <span aria-hidden="true">→</span></button></form><p class="login-error" role="status">${escapeHtml(state.notice)}</p>${demo}<small class="login-security-note"><span>●</span> Sign-in is protected by your organization’s account settings.</small></div><small class="auth-mobile-footer">BizYako Insurance Workspace</small></section></main>`;
 }
 function securityEditor() {
   return `<form class="security-editor"><div class="panel-title">Account security</div><label>Current password<input name="oldPassword" type="password" autocomplete="current-password" required /></label><label>New password<input name="newPassword" type="password" minlength="12" autocomplete="new-password" required /></label><button class="primary" type="submit">Change password</button></form>`;
@@ -597,6 +600,10 @@ async function parseLeadUploadFile(file) {
   return sheetApi.utils.sheet_to_json(firstSheet, { defval: "" });
 }
 function bindEvents() {
+  document.querySelectorAll("[data-demo-email]").forEach((button) => button.addEventListener("click", () => {
+    const email = document.querySelector('.login-form [name="email"]'); const password = document.querySelector('.login-form [name="password"]');
+    if (email && password) { email.value = button.dataset.demoEmail; password.value = button.dataset.demoPassword; password.focus(); }
+  }));
   document.querySelector(".login-form")?.addEventListener("submit", async (event) => {
     event.preventDefault();
     const data = Object.fromEntries(new FormData(event.currentTarget));

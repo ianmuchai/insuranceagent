@@ -31,6 +31,7 @@ Responsive insurance operations workspace for staff and policyholders. The appli
 - `server/api-common.mjs`: validation, role and CSRF checks, origin checks, audit and notification helpers, row shaping, and live-event subscriptions.
 - `server/auth.mjs`: password hashing and verification, database-backed sessions, CSRF tokens, cookie management, and session expiry.
 - `server/database.mjs`: SQLite schema, indexes, organization setup, development fixtures, and account creation.
+- `server/demo-accounts.mjs`: development-only seeded administrator, agent, and customer accounts plus sign-in demo status.
 - `server/integrations.mjs`: provider catalog, generic bearer-token claims outbox, HMAC webhook verification, and provider status.
 - `server/delivery.mjs`: optional Twilio and Resend delivery adapters.
 - `scripts/create-admin.mjs`: first administrator bootstrap flow.
@@ -49,6 +50,7 @@ Responsive insurance operations workspace for staff and policyholders. The appli
 - Optional OpenAI Responses API assistant for customers and staff. Customer answers are general guidance; the assistant does not determine liability, coverage, medical matters, fraud, legal outcomes, or claim payments.
 - SQLite-backed integration outbox with retries and HMAC-verified webhook endpoint support.
 - Development uses sample records. Production mode creates a clean workspace and does not insert demo customer, lead, claim, or task records.
+- Fresh development databases get shared-password demo accounts for the sample administrator, all three agents, and all seeded customers. The sign-in page lists them and supports one-click account selection. Production mode never seeds demo users.
 
 ## Claims platform references and integration boundary
 
@@ -64,6 +66,8 @@ The connectors use a generic bearer-token HTTP adapter and a configurable endpoi
 4. Run `npm start` to serve both the frontend and API on port 3000.
 5. For Docker, create `.env`, then run `docker compose up --build -d`. The named `bizyako-data` volume stores SQLite and claim documents.
 6. Set provider credentials only for enabled integrations. Keep secrets in the hosting provider's encrypted environment configuration.
+
+For local development, fresh databases show the sample account list on the login page. The shared demo password is `DemoPass123!`. Production account setup remains an explicit administrator bootstrap and account-provisioning flow.
 
 A production deployment requires a persistent-volume Node host. Static-only hosting does not run the SQLite backend. SQLite is configured for a single application instance; horizontal multi-instance deployment requires a shared production database and object storage. Back up `/data/bizyako.sqlite` and `/data/uploads` together.
 

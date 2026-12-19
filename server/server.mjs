@@ -7,11 +7,14 @@ import { clearSessionCookie,getSession,parseCookie,revokeSession,startSessionCle
 import { handleApi } from "./api.mjs";
 import { sendClaimToProvider } from "./integrations.mjs";
 import { fail,json,notify,origin,publish } from "./api-common.mjs";
+import { seedDemoAccounts } from "./demo-accounts.mjs";
 
 const root=resolve(fileURLToPath(new URL("../",import.meta.url)));
 const port=Number(process.env.PORT||3000);
 const types={".html":"text/html; charset=utf-8",".mjs":"text/javascript; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".svg":"image/svg+xml",".png":"image/png",".pdf":"application/pdf",".webmanifest":"application/manifest+json"};
-seedDatabase();startSessionCleanup();
+seedDatabase();
+await seedDemoAccounts();
+startSessionCleanup();
 function schedulePolicyNotifications(){
   const today=new Date().toISOString().slice(0,10);
   const rows=db.prepare("SELECT p.id,p.type,p.insurer,p.next_renewal,c.id AS customer_id,c.name,c.agent_id FROM policies p JOIN customers c ON c.organization_id=p.organization_id AND c.id=p.customer_id WHERE p.organization_id=? AND p.status='Active'").all(ORG_ID);

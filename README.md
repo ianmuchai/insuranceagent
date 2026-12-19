@@ -8,7 +8,19 @@ Insurance claims and agency workspace with a Node.js backend, SQLite persistence
 - HTTPS and a persistent data volume for production.
 - `APP_ORIGIN` set to the exact public application origin in production.
 
-## Run locally
+## Run the local demo
+
+```powershell
+npm run demo
+```
+
+Open `http://localhost:3001`. The demo starts the frontend and API together, needs no hosting account or environment configuration, and uses its own database at `./data/demo.sqlite` so it does not alter any other workspace data. The demo seeds sample claims, policies, agents, customers, and sign-in accounts on its first run. The sample profile names and records are not production identities.
+
+Use the **Use a demo account** list on the sign-in page to select an account. The shared demo password is `DemoPass123!`. Demo accounts are enabled only by the local demo command; production deployments must provision real users.
+
+To use a different local port, set `PORT` before starting the command. For example, `$env:PORT=3002; npm run demo` in PowerShell.
+
+## Run a configured local server
 
 ```powershell
 Copy-Item .env.example .env
@@ -16,9 +28,7 @@ npm run setup-admin
 npm run dev
 ```
 
-The local development database defaults to `./data/bizyako.sqlite`. Without `NODE_ENV=production`, the server seeds sample data for local evaluation. The sample profile names and records are not production identities.
-
-On a fresh development database, the server also creates demo sign-in accounts for the sample administrator, agents, and customers. Use the **Use a demo account** list on the sign-in page to select an account. The shared demo password is `DemoPass123!`. These accounts are created only when no workspace users exist and are never seeded when `NODE_ENV=production`. For production, create the first administrator with `npm run setup-admin`; customer and staff accounts are then provisioned from Settings.
+This path is for configuring an administrator and integrations. The default database path is `./data/bizyako.sqlite`.
 
 ## Production with Docker
 

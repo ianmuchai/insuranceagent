@@ -7,6 +7,7 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env server/server.mjs",
     "dev": "node --env-file-if-exists=.env --watch server/server.mjs",
+    "demo": "node scripts/start-demo.mjs",
     "setup-admin": "node --env-file-if-exists=.env scripts/create-admin.mjs",
     "test": "node --test"
   }

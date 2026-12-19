@@ -2,6 +2,7 @@
 WORKDIR /app
 COPY package.json ./
 COPY src ./src
+COPY assets ./assets
 COPY server ./server
 COPY scripts ./scripts
 COPY index.html manifest.webmanifest sw.js app-icon.svg app-icon-192.png app-icon-512.png ./

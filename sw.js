@@ -1,9 +1,9 @@
-const CACHE_NAME = "bizyako-shell-v7";
+const CACHE_NAME = "bizyako-shell-v8";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./src/styles.css?v=login-20261219",
-  "./src/app.mjs?v=login-20261219",
+  "./src/styles.css?v=login-reference-2",
+  "./src/app.mjs?v=login-reference-2",
   "./src/api.mjs",
   "./src/insuranceCore.mjs",
   "./manifest.webmanifest",
@@ -14,6 +14,9 @@ const APP_SHELL = [
   "./assets/login-scene-road.svg",
   "./assets/login-scene-office.svg",
   "./assets/login-office-reference.png",
+  "./assets/login-hero-advisor.jpg",
+  "./assets/login-hero-consultation.jpg",
+  "./assets/login-hero-team.jpg",
 ];
 
 self.addEventListener("install", (event) => {

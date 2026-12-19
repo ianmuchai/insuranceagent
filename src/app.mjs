@@ -61,6 +61,7 @@ const state = {
     quoteSummaries: false,
   },
   notice: "",
+  backendError: "",
   uploadSummary: "CSV, XLS, and XLSX lead uploads are ready.",
   session: { role: "agent", profileId: "a1", authenticated: false },
   loginOpen: true,
@@ -215,14 +216,15 @@ function connectLiveEvents() {
 }
 async function initializeBackend() {
   try {
-    const health = await apiRequest("/api/health"); state.demoAccess = health.demoAccess || null;
+    const health = await apiRequest("/api/health"); state.backendError = ""; state.demoAccess = health.demoAccess || null;
     const user = await restoreSession();
     if (!user) { state.session.authenticated = false; state.loginOpen = true; render(); return; }
     state.session = { ...user, role: user.role === "customer" ? "user" : "agent", authenticated: true };
     await refreshWorkspace(); const claimId=new URL(globalThis.location.href).searchParams.get("claim"); if(claimId&&state.claims.some(claim=>claim.id===claimId)){state.selectedClaimId=claimId;state.active="claims";} state.loginOpen = false; state.notice = "Connected to the secure workspace."; connectLiveEvents();
   } catch (error) {
     state.session.authenticated = false; state.loginOpen = true;
-    state.notice = `Backend connection unavailable: ${error.message}`;
+    state.backendError = error instanceof Error ? error.message : "The claims server could not be reached. Check the backend deployment and its /api route.";
+    state.notice = "";
   }
   render();
 }
@@ -233,8 +235,9 @@ function visibleNavigation() {
 }
 
 function loginModal() {
-  const demo = state.demoAccess?.accounts?.length ? `<details class="demo-access"><summary>Use a demo account</summary><div class="demo-credentials"><p>Shared demo password: <code>${escapeHtml(state.demoAccess.password)}</code></p><div>${state.demoAccess.accounts.map((account) => `<button type="button" class="demo-account" data-demo-email="${escapeHtml(account.email)}" data-demo-password="${escapeHtml(state.demoAccess.password)}"><span>${escapeHtml(account.name || account.profileId)}</span><small>${escapeHtml(account.role)} ? ${escapeHtml(account.email)}</small></button>`).join("")}</div></div></details>` : "";
-  return `<main class="auth-screen"><div class="login-carousel" aria-label="Background image carousel">${loginSlides.map((slide,index)=>`<div class="login-carousel-slide${index===0?" is-active":""}" data-carousel-slide="${index}" role="img" aria-label="${slide.alt}" style="background-image:url('${slide.image}')"></div>`).join("")}<div class="login-carousel-shade"></div></div><section class="login-card" aria-labelledby="login-title"><div class="login-card-brand"><span class="auth-brand-mark">${icon.claims}</span><strong>Biz<span>Yako</span></strong></div><h1 id="login-title">Sign in</h1><form class="login-form"><label>Email address<input name="email" type="email" autocomplete="username" placeholder="name@company.com" required maxlength="254" /></label><label>Password<input name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required maxlength="256" /></label><button class="primary login-submit" type="submit">Sign in <span aria-hidden="true">?</span></button></form><p class="login-error" role="status">${escapeHtml(state.notice)}</p>${demo}</section><nav class="login-carousel-controls" aria-label="Choose background image">${loginSlides.map((_,index)=>`<button type="button" data-login-slide="${index}" aria-label="Show background ${index+1}" aria-pressed="${index===0}"></button>`).join("")}</nav></main>`;
+  const demo = state.demoAccess?.accounts?.length ? `<details class="demo-access"><summary>Use a demo account</summary><div class="demo-credentials"><p>Shared demo password: <code>${escapeHtml(state.demoAccess.password)}</code></p><div>${state.demoAccess.accounts.map((account) => `<button type="button" class="demo-account" data-demo-email="${escapeHtml(account.email)}" data-demo-password="${escapeHtml(state.demoAccess.password)}"><span>${escapeHtml(account.name || account.profileId)}</span><small>${escapeHtml(account.role)} &#183; ${escapeHtml(account.email)}</small></button>`).join("")}</div></div></details>` : "";
+  const connection = state.backendError ? `<div class="login-connection-status" role="status"><span class="connection-indicator" aria-hidden="true"></span><div><strong>Connection unavailable</strong><p>${escapeHtml(state.backendError)}</p></div><button type="button" data-retry-backend>Retry</button></div>` : "";
+  return `<main class="auth-screen"><div class="login-carousel" aria-label="Background image carousel">${loginSlides.map((slide,index)=>`<div class="login-carousel-slide${index===0?" is-active":""}" data-carousel-slide="${index}" role="img" aria-label="${slide.alt}" style="background-image:url('${slide.image}')"></div>`).join("")}<div class="login-carousel-shade"></div></div><section class="login-card" aria-labelledby="login-title"><div class="login-card-brand"><span class="auth-brand-mark">${icon.claims}</span><strong>Biz<span>Yako</span></strong></div><h1 id="login-title">Sign in</h1><form class="login-form"><label>Email address<input name="email" type="email" autocomplete="username" placeholder="name@company.com" required maxlength="254" /></label><label>Password<input name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required maxlength="256" /></label><button class="primary login-submit" type="submit">Sign in <span aria-hidden="true">&#8594;</span></button></form>${connection}<p class="login-error" role="status">${escapeHtml(state.notice)}</p>${demo}</section><nav class="login-carousel-controls" aria-label="Choose background image">${loginSlides.map((_,index)=>`<button type="button" data-login-slide="${index}" aria-label="Show background ${index+1}" aria-pressed="${index===0}"></button>`).join("")}</nav></main>`;
 }
 function securityEditor() {
   return `<form class="security-editor"><div class="panel-title">Account security</div><label>Current password<input name="oldPassword" type="password" autocomplete="current-password" required /></label><label>New password<input name="newPassword" type="password" minlength="12" autocomplete="new-password" required /></label><button class="primary" type="submit">Change password</button></form>`;
@@ -619,6 +622,7 @@ function bindEvents() {
     showSlide(0);
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) loginCarouselTimer = setInterval(() => showSlide(activeSlide + 1), 7000);
   }
+  document.querySelector("[data-retry-backend]")?.addEventListener("click", async () => { state.backendError = "Checking connection..."; render(); await initializeBackend(); });
   document.querySelectorAll("[data-demo-email]").forEach((button) => button.addEventListener("click", () => {
     const email = document.querySelector('.login-form [name="email"]'); const password = document.querySelector('.login-form [name="password"]');
     if (email && password) { email.value = button.dataset.demoEmail; password.value = button.dataset.demoPassword; password.focus(); }

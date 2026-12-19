@@ -423,7 +423,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 13 0 R >>
 endobj
 13 0 obj
-<< /Length 228 >>
+<< /Length 409 >>
 stream
 BT
 /F1 10 Tf
@@ -432,6 +432,10 @@ BT
 (  customers, plus a centered sign-in card over a full-viewport image carousel with) Tj
 T*
 (  responsive controls and quick demo-account selection.) Tj
+T*
+(- Added readable API connection diagnostics and an in-page retry action for deployments) Tj
+T*
+(  where the application server is unreachable or its API routes are missing.) Tj
 T*
 ET
 BT /F1 8 Tf 500 28 Td (Page 5 of 5) Tj ET
@@ -456,5 +460,5 @@ xref
 trailer
 << /Size 14 /Root 1 0 R >>
 startxref
-13225
+13406
 %%EOF

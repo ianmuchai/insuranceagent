@@ -1856,6 +1856,12 @@ body { font-family:Inter,"Segoe UI",Roboto,Arial,sans-serif; font-size:13px; col
 .login-card .login-submit { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; min-height:48px; margin-top:3px; border:0; border-radius:0; background:#1266a6; color:#fff; font-size:14px; font-weight:700; }
 .login-card .login-submit:hover { background:#0c548b; }
 .login-card .login-error { min-height:18px; margin:11px 0 0; color:#ad3f42; font-size:12px; }
+.login-connection-status { display:grid; grid-template-columns:8px minmax(0,1fr) auto; align-items:start; gap:10px; margin-top:14px; padding:12px; border:1px solid #eed9bd; background:#fff9f0; color:#5f4c35; }
+.connection-indicator { width:8px; height:8px; margin-top:4px; background:#cd8539; }
+.login-connection-status strong { display:block; color:#684a25; font-size:11px; font-weight:700; }
+.login-connection-status p { margin:4px 0 0; color:#74624c; font-size:11px; line-height:1.5; }
+.login-connection-status button { padding:4px 8px; border:1px solid #ddc7a6; background:#fff; color:#674d2d; font:inherit; font-size:10px; font-weight:650; cursor:pointer; }
+.login-connection-status button:hover { background:#f5ead9; }
 .login-card .demo-access { margin-top:10px; border-top:1px solid #e2e8ed; padding-top:13px; }
 .login-card .demo-access summary { color:#52677a; font-size:12px; font-weight:650; cursor:pointer; }
 .login-card .demo-credentials { padding-top:9px; }

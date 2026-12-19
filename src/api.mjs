@@ -1,13 +1,28 @@
 ﻿let csrfToken="";
 
+function responseError(payload,status,path){
+  const detail=payload?.error;
+  const message=[detail,payload?.message,detail?.message,detail?.detail,detail?.error].find(value=>typeof value==="string"&&value.trim());
+  if(message)return message;
+  if(status===404&&path.startsWith("/api/"))return "The claims API is missing from this deployment. Connect the Node.js backend and route /api requests to it.";
+  if(status>=500)return "The claims server could not complete the request. Please try again shortly.";
+  return `Request failed (${status}).`;
+}
+
 export async function apiRequest(path,{method="GET",body,headers={},csrf=true}={}){
   const requestHeaders={Accept:"application/json",...headers};
   if(body!==undefined){requestHeaders["Content-Type"]="application/json";}
   if(csrf&&method!=="GET")requestHeaders["X-CSRF-Token"]=csrfToken;
-  const response=await fetch(path,{method,headers:requestHeaders,credentials:"same-origin",cache:"no-store",body:body===undefined?undefined:JSON.stringify(body)});
+  let response;
+  try { response=await fetch(path,{method,headers:requestHeaders,credentials:"same-origin",cache:"no-store",body:body===undefined?undefined:JSON.stringify(body)}); }
+  catch { throw new Error("The claims server could not be reached. Check the backend deployment and its /api route."); }
   if(response.status===204)return null;
+  if(!response.headers.get("content-type")?.includes("application/json")){
+    if(path.startsWith("/api/"))throw new Error("The claims API is missing from this deployment. Connect the Node.js backend and route /api requests to it.");
+    throw new Error("The server returned an unexpected response. Please try again.");
+  }
   const payload=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(payload.error||`Request failed (${response.status}).`);
+  if(!response.ok)throw new Error(responseError(payload,response.status,path));
   return payload;
 }
 

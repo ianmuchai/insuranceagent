@@ -423,15 +423,17 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 13 0 R >>
 endobj
 13 0 obj
-<< /Length 409 >>
+<< /Length 487 >>
 stream
 BT
 /F1 10 Tf
 55 790 Td
 14 TL
-(  customers, plus a centered sign-in card over a full-viewport image carousel with) Tj
+(  customers, plus a centered translucent, square-cornered sign-in card over a full-) Tj
 T*
-(  responsive controls and quick demo-account selection.) Tj
+(  viewport carousel of changing photographs with bundled fallbacks, responsive controls,) Tj
+T*
+(  and quick demo-account selection.) Tj
 T*
 (- Added readable API connection diagnostics and an in-page retry action for deployments) Tj
 T*
@@ -460,5 +462,5 @@ xref
 trailer
 << /Size 14 /Root 1 0 R >>
 startxref
-13406
+13484
 %%EOF

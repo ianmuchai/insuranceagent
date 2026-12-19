@@ -1,10 +1,11 @@
 ﻿let csrfToken="";
 
 function responseError(payload,status,path){
+  if(path==="/api/health"&&status===404)return "The claims backend is not connected to this site. The /api/health route is returning 404; deploy the Node.js backend and connect its API routes.";
   const detail=payload?.error;
   const message=[detail,payload?.message,detail?.message,detail?.detail,detail?.error].find(value=>typeof value==="string"&&value.trim());
   if(message)return message;
-  if(status===404&&path.startsWith("/api/"))return "The claims API is missing from this deployment. Connect the Node.js backend and route /api requests to it.";
+  if(status===404&&path.startsWith("/api/"))return "The claims API route is missing. Connect the Node.js backend and route /api requests to it.";
   if(status>=500)return "The claims server could not complete the request. Please try again shortly.";
   return `Request failed (${status}).`;
 }

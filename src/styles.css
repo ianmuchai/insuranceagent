@@ -1985,3 +1985,28 @@ body { font-family:Inter,"Segoe UI",Roboto,Arial,sans-serif; font-size:13px; col
   .login-card-brand { margin-bottom:22px;font-size:22px; }
   .login-card-brand .auth-brand-mark { width:44px;height:44px; }
 }
+
+/* Compact login typography and passive carousel progress markers. */
+.login-brand strong { font-size:20px; }
+.login-copy-content h2 { font-size:clamp(38px,4.25vw,60px);line-height:1.1; }
+.login-welcome { font-size:12px; }
+.login-copy-content > p:last-of-type { font-size:15px; }
+.login-learn-more { min-height:46px;font-size:13px; }
+.login-card-brand { gap:12px;margin-bottom:24px;font-size:21px; }
+.login-card-brand .auth-brand-mark { width:46px;height:46px; }
+.login-card h1 { font-size:25px; }
+.login-intro { margin:8px 0 22px;font-size:14px; }
+.login-card .login-input-wrap input { font-size:14px; }
+.login-card .login-submit { min-height:47px;font-size:14px; }
+.login-carousel-controls { bottom:20px;gap:9px; }
+.login-carousel-controls span { display:block;width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.62);transition:background .25s ease,transform .25s ease; }
+.login-carousel-controls span.is-active { background:#2378ee;transform:scale(1.18); }
+@media(max-width:1000px) {
+  .login-copy-content h2 { font-size:clamp(36px,4.8vw,52px); }
+}
+@media(max-width:520px) {
+  .login-copy-content h2 { font-size:clamp(32px,9vw,42px); }
+  .login-card-brand { margin-bottom:18px;font-size:19px; }
+  .login-card-brand .auth-brand-mark { width:40px;height:40px; }
+  .login-card h1 { font-size:22px; }
+}

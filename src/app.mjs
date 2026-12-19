@@ -172,7 +172,7 @@ function isLoggedIn() { return state.session?.authenticated !== false; }
 let liveEvents;
 let loginCarouselTimer;
 const loginSlides = [
-  { photo: "/assets/login-hero-advisor.jpg", fallback: "/assets/login-scene-office.svg", alt: "Professional working on a laptop in a modern office" },
+  { photo: "/assets/login-hero-welcome.jpg", fallback: "/assets/login-scene-office.svg", alt: "Smiling professional working on a laptop in an office" },
   { photo: "/assets/login-hero-consultation.jpg", fallback: "/assets/login-scene-office.svg", alt: "Advisor meeting with a customer in an office" },
   { photo: "/assets/login-hero-team.jpg", fallback: "/assets/login-scene-office.svg", alt: "Colleagues collaborating around a laptop" },
 ];

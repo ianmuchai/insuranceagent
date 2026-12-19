@@ -1,9 +1,9 @@
-const CACHE_NAME = "bizyako-shell-v9";
+const CACHE_NAME = "bizyako-shell-v10";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./src/styles.css?v=login-reference-3",
-  "./src/app.mjs?v=login-reference-3",
+  "./src/styles.css?v=login-reference-4",
+  "./src/app.mjs?v=login-reference-4",
   "./src/api.mjs",
   "./src/insuranceCore.mjs",
   "./manifest.webmanifest",
@@ -15,6 +15,7 @@ const APP_SHELL = [
   "./assets/login-scene-office.svg",
   "./assets/login-office-reference.png",
   "./assets/login-hero-advisor.jpg",
+  "./assets/login-hero-welcome.jpg",
   "./assets/login-hero-consultation.jpg",
   "./assets/login-hero-team.jpg",
 ];

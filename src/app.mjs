@@ -182,9 +182,10 @@ function escapeHtml(value = "") {
   return String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 }
 
-function currentAgent() { return state.agents.find((agent) => agent.id === state.session.profileId) || state.agents[0]; }
-function currentUser() { return state.userProfiles.find((user) => user.id === state.session.profileId) || state.userProfiles[0]; }
-function currentProfile() { return state.session.role === "user" ? currentUser() : currentAgent(); }
+function currentAgent() { return state.agents.find((agent) => agent.id === state.session?.profileId) || state.agents[0]; }
+function currentUser() { return state.userProfiles.find((user) => user.id === state.session?.profileId) || state.userProfiles[0]; }
+function currentProfile() { return state.session?.role === "user" ? currentUser() : currentAgent(); }
+function isLoggedIn() { return state.session?.authenticated !== false; }
 function visibleNavigation() {
   return state.session.role === "user"
     ? navItems.filter(([id]) => ["dashboard", "portal"].includes(id))
@@ -243,7 +244,7 @@ function render() {
       <main class="main">
         <header class="topbar">
           <div><h1>${state.active === "dashboard" ? `Welcome back, ${escapeHtml(profile.name.split(" ")[0])}` : titleFor(state.active)}</h1><p>${subtitleFor(state.active)}</p></div>
-          <div class="top-actions"><button class="install-app-button" data-install-app>${icon.mobile}<span>Get the app</span></button><button class="login-button" data-login-open>Log in</button>${state.session.role === "agent" && state.active !== "dashboard" ? `<div class="route-controls" aria-label="Page navigation"><button class="arrow-btn back-btn" data-history="back" aria-label="Go to previous section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Back</span></button><button class="arrow-btn next-btn" data-history="next" aria-label="Go to next section"><span>Next</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>` : ""}<button class="date-btn" data-nav="reports" aria-label="Reporting period, 6 September to 6 October 2026"><span class="header-action-icon">${icon.calendar}</span><strong>6 Sep – 6 Oct 2026</strong><svg class="action-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button><button class="bell" data-assistant-open-tab="notifications" aria-label="Open notifications"><span class="header-action-icon">${icon.bell}</span><span class="notification-count">${state.session.role === "agent" ? notifications.length + state.claimUpdates.filter((update) => !update.read).length : state.claimUpdates.filter((update) => update.userId === currentUser().id).length}</span></button></div>
+          <div class="top-actions"><button class="install-app-button" data-install-app>${icon.mobile}<span>Get the app</span></button><button class="login-button" ${isLoggedIn() ? 'data-logout' : 'data-login-open'}>${isLoggedIn() ? "Log out" : "Log in"}</button>${state.session.role === "agent" && state.active !== "dashboard" ? `<div class="route-controls" aria-label="Page navigation"><button class="arrow-btn back-btn" data-history="back" aria-label="Go to previous section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Back</span></button><button class="arrow-btn next-btn" data-history="next" aria-label="Go to next section"><span>Next</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>` : ""}<button class="date-btn" data-nav="reports" aria-label="Reporting period, 6 September to 6 October 2026"><span class="header-action-icon">${icon.calendar}</span><strong>6 Sep – 6 Oct 2026</strong><svg class="action-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button><button class="bell" data-assistant-open-tab="notifications" aria-label="Open notifications"><span class="header-action-icon">${icon.bell}</span><span class="notification-count">${state.session.role === "agent" ? notifications.length + state.claimUpdates.filter((update) => !update.read).length : state.claimUpdates.filter((update) => update.userId === currentUser().id).length}</span></button></div>
         </header>
         <div class="notice" role="status">${state.notice}</div>
         ${state.active === "dashboard" ? (state.session.role === "agent" ? dashboard(metrics) : userDashboard()) : ""}
@@ -537,6 +538,7 @@ async function parseLeadUploadFile(file) {
 }
 function bindEvents() {
   document.querySelectorAll("[data-login-open]").forEach((el) => el.addEventListener("click", () => { state.loginOpen = true; render(); }));
+  document.querySelectorAll("[data-logout]").forEach((el) => el.addEventListener("click", () => { state.session.authenticated = false; state.active = "dashboard"; state.loginOpen = false; state.profileOpen = false; state.notice = "You have been signed out."; render(); }));
   document.querySelectorAll("[data-login-close]").forEach((el) => el.addEventListener("click", () => { state.loginOpen = false; render(); }));
   document.querySelector("[data-login-role]")?.addEventListener("change", (event) => {
     document.querySelector("[data-agent-choice]")?.toggleAttribute("hidden", event.target.value !== "agent");
@@ -544,7 +546,7 @@ function bindEvents() {
   });
   document.querySelector(".login-modal")?.addEventListener("submit", (event) => {
     event.preventDefault(); const data = Object.fromEntries(new FormData(event.currentTarget));
-    state.session = data.role === "user" ? { role: "user", profileId: data.userId } : { role: "agent", profileId: data.agentId };
+    state.session = data.role === "user" ? { role: "user", profileId: data.userId, authenticated: true } : { role: "agent", profileId: data.agentId, authenticated: true };
     state.active = "dashboard"; state.loginOpen = false; state.profileOpen = false; state.notice = `Signed in to the ${data.role === "user" ? "customer" : "agent"} demo workspace.`;
     globalThis.history?.replaceState({ view: "dashboard" }, "", routeUrl("dashboard")); render();
   });
@@ -577,7 +579,7 @@ function bindEvents() {
     state.selectedClaimId = el.dataset.openClaim; state.active = "claims"; state.assistantOpen = false; render();
   }));
   document.querySelectorAll("[data-select-agent]").forEach((el) => el.addEventListener("click", () => {
-    state.session = { role: "agent", profileId: el.dataset.selectAgent }; state.active = "dashboard"; state.notice = `Active profile: ${currentAgent().name}.`;
+    state.session = { role: "agent", profileId: el.dataset.selectAgent, authenticated: true }; state.active = "dashboard"; state.notice = `Active profile: ${currentAgent().name}.`;
     globalThis.history?.replaceState({ view: "dashboard" }, "", routeUrl("dashboard")); render();
   }));
   document.querySelectorAll("[data-install-app]").forEach((el) => el.addEventListener("click", async () => {

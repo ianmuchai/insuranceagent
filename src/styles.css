@@ -1652,8 +1652,6 @@ body { font-family:Inter,"Segoe UI",Roboto,Arial,sans-serif; font-size:13px; col
 }
 .role-user .date-btn { display:none; }
 
- -NoNewline; ='src/app.mjs'; =Get-Content -Raw ; =.Replace('[
-
 .agent-form,.client-form,.account-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; padding:14px 0; }
 .agent-form label,.client-form label,.account-form label { display:grid; gap:5px; color:var(--muted); font-size:12px; }
 .agent-form input,.client-form input,.account-form input,.agent-form select,.client-form select,.account-form select { min-width:0; width:100%; min-height:38px; padding:8px 10px; border:1px solid var(--line); background:#fff; color:var(--ink); }

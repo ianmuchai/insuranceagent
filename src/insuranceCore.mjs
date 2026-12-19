@@ -1,4 +1,4 @@
-export const appRoutes = ["dashboard", "leads", "pipeline", "renewals", "clients", "quotes", "commissions", "notifications", "tasks", "reports", "settings"];
+export const appRoutes = ["dashboard", "claims", "leads", "pipeline", "renewals", "clients", "quotes", "commissions", "notifications", "tasks", "reports", "settings"];
 
 export function normalizeRoute(route) {
   return appRoutes.includes(route) ? route : "dashboard";

@@ -39,6 +39,14 @@ const state = {
   quoteResults: compareQuotes("motor", 1500000),
   clientQuery: "",
   selectedClientId: seedClients[0].id,
+  claims: [
+    { id: "CL-2026-0148", clientId: "c6", policyId: "p6", type: "Motor theft", lossDate: "2026-01-20", reported: "2026-01-21", location: "Nakuru", description: "Vehicle reported stolen overnight. Police abstract received.", status: "Investigation", priority: "High", adjuster: "Mary Wambui", vendor: "Nakuru Auto Assessors", reserve: 680000, paid: 0, documents: ["Police abstract"], history: ["FNOL received · 21 Jan", "Investigation assigned · 22 Jan"] },
+    { id: "CL-2026-0142", clientId: "c1", policyId: "p1", type: "Windscreen damage", lossDate: "2026-03-14", reported: "2026-03-14", location: "Nairobi", description: "Front windscreen cracked by road debris.", status: "Payment review", priority: "Normal", adjuster: "Brian Otieno", vendor: "AutoGlass Kenya", reserve: 42000, paid: 0, documents: ["Photos", "Repair estimate"], history: ["FNOL received · 14 Mar", "Assessment completed · 16 Mar"] },
+    { id: "CL-2026-0131", clientId: "c3", policyId: "p3", type: "Medical inpatient", lossDate: "2025-11-02", reported: "2025-11-02", location: "Nairobi", description: "Inpatient admission, discharge summary received.", status: "Closed", priority: "Normal", adjuster: "Mary Wambui", vendor: "Aga Khan Hospital", reserve: 185000, paid: 185000, documents: ["Discharge summary", "Invoices"], history: ["FNOL received · 2 Nov", "Approved · 8 Nov", "Payment issued · 10 Nov", "Closed · 11 Nov"] },
+  ],
+  selectedClaimId: "CL-2026-0148",
+  claimQuery: "",
+  claimFilter: "All",
   agentProfile: { name: "Peter Agent", role: "Admin" },
   profileOpen: false,
   tasks: [
@@ -91,6 +99,7 @@ if (globalThis.addEventListener) {
 }
 const navItems = [
   ["dashboard", "Dashboard", "home"],
+  ["claims", "Claims", "claims"],
   ["leads", "Leads", "users"],
   ["pipeline", "Pipeline", "pipeline"],
   ["renewals", "Renewals", "calendar"],
@@ -113,6 +122,7 @@ function profileEditor() {
   return `<form class="profile-editor"><label>Name<input name="name" value="${state.agentProfile.name}" /></label><label>Role<select name="role"><option value="Admin" ${state.agentProfile.role === "Admin" ? "selected" : ""}>Admin</option><option value="User" ${state.agentProfile.role === "User" ? "selected" : ""}>User</option></select></label><button class="primary alt" type="submit">Save profile</button></form>`;
 }
 const icon = {
+  claims: '<svg viewBox="0 0 24 24"><path d="M7 3h10l3 4v14H4V3h3z"/><path d="M8 12h8M8 16h5M15 3v5h5"/></svg>',
   home: '<svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5 10.5V20h14v-9.5"/><path d="M9 20v-6h6v6"/></svg>',
   users: '<svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"/><circle cx="9.5" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
   pipeline: '<svg viewBox="0 0 24 24"><path d="M4 6h6"/><path d="M14 6h6"/><path d="M4 12h16"/><path d="M4 18h10"/><circle cx="11" cy="6" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>',
@@ -147,6 +157,7 @@ function render() {
         </header>
         <div class="notice" role="status">${state.notice}</div>
         ${state.active === "dashboard" ? dashboard(metrics) : ""}
+        ${state.active === "claims" ? claimsView() : ""}
         ${state.active === "leads" ? leadsView() : ""}
         ${state.active === "pipeline" ? pipelineView() : ""}
         ${state.active === "renewals" ? renewalsView() : ""}
@@ -163,12 +174,13 @@ function render() {
 }
 
 function titleFor(id) {
-  return { leads: "Leads", pipeline: "Pipeline", renewals: "Renewals", clients: "Clients", quotes: "Quote Comparison", commissions: "Commissions", notifications: "Notifications", tasks: "Tasks", reports: "Reports", settings: "Settings" }[id];
+  return { claims: "Claims desk", leads: "Leads", pipeline: "Pipeline", renewals: "Renewals", clients: "Clients", quotes: "Quote Comparison", commissions: "Commissions", notifications: "Notifications", tasks: "Tasks", reports: "Reports", settings: "Settings" }[id];
 }
 
 function subtitleFor(id) {
   return {
     dashboard: "Here is what is happening with your insurance business today.",
+    claims: "Register losses, triage exposure, coordinate assessment, and keep every decision auditable.",
     leads: "Capture, qualify, and follow up with prospects from one desk.",
     pipeline: "Move opportunities forward without duplicating the leads module.",
     renewals: "See urgent renewals and send reminders before policies lapse.",
@@ -242,6 +254,42 @@ function leadsView() {
       <small>${state.uploadSummary}</small>
     </div>
   </article><article class="panel"><div class="panel-title">Recent Leads</div>${state.leads.map(leadRow).join("")}</article></section>`;
+}
+
+function claimsView() {
+  const all = state.claims;
+  const open = all.filter((claim) => claim.status !== "Closed");
+  const urgent = open.filter((claim) => claim.priority === "High");
+  const outstanding = open.reduce((sum, claim) => sum + Math.max(0, claim.reserve - claim.paid), 0);
+  const filtered = all.filter((claim) => {
+    const client = state.clients.find((row) => row.id === claim.clientId);
+    const match = `${claim.id} ${claim.type} ${claim.status} ${client?.name || ""}`.toLowerCase().includes(state.claimQuery.toLowerCase());
+    return match && (state.claimFilter === "All" || claim.status === state.claimFilter);
+  });
+  const selected = all.find((claim) => claim.id === state.selectedClaimId) || filtered[0];
+  const client = selected && state.clients.find((row) => row.id === selected.clientId);
+  const policies = state.clients.flatMap((person) => person.policies.map((policy) => ({ ...policy, clientId: person.id, clientName: person.name })));
+  const statuses = ["New", "Triage", "Investigation", "Assessment", "Payment review", "Closed"];
+  return `<section class="claim-metrics">
+    <article><span>Open claims</span><strong>${open.length}</strong><small>Across all products</small></article><article class="claim-alert"><span>High priority</span><strong>${urgent.length}</strong><small>Needs active attention</small></article><article><span>Outstanding exposure</span><strong>${fmtKES(outstanding)}</strong><small>Reserve less paid</small></article><article><span>Closed claims</span><strong>${all.length - open.length}</strong><small>This workspace</small></article>
+  </section>
+  <section class="claims-layout"><article class="panel claim-queue">
+    <div class="panel-title">Claim register <span class="claim-count">${filtered.length} cases</span></div>
+    <input class="claim-search" value="${state.claimQuery}" placeholder="Search claim, client or status" aria-label="Search claims" />
+    <div class="filters claim-filters">${["All", ...statuses].map((status) => `<button data-claim-filter="${status}" class="${state.claimFilter === status ? "selected" : ""}">${status}</button>`).join("")}</div>
+    ${filtered.map((claim) => { const person = state.clients.find((row) => row.id === claim.clientId); return `<button class="claim-queue-row ${selected?.id === claim.id ? "selected" : ""}" data-claim="${claim.id}"><span class="claim-row-top"><strong>${claim.id}</strong><i class="priority ${claim.priority.toLowerCase()}">${claim.priority}</i></span><b>${person?.name || "Unknown client"}</b><span>${claim.type}</span><small>${claim.status} · Reported ${fmtDate(claim.reported)}</small></button>`; }).join("") || '<div class="empty">No claims match this filter.</div>'}
+  </article><div class="claim-main"><article class="panel fnol-panel"><div class="panel-title">First notice of loss <small>FNOL intake</small></div><form class="fnol-form">
+    <label>Client and policy<select name="policy" required><option value="">Select covered policy</option>${policies.map((policy) => `<option value="${policy.clientId}|${policy.id}">${policy.clientName} · ${policy.type} · ${policy.insurer}</option>`).join("")}</select></label>
+    <label>Loss type<input name="type" placeholder="e.g. Motor collision" required /></label><label>Date of loss<input name="lossDate" type="date" required /></label><label>Incident location<input name="location" placeholder="Town or facility" /></label>
+    <label class="wide">Incident details<textarea name="description" rows="2" placeholder="What happened? Include immediate safety or assistance needs."></textarea></label><button class="primary" type="submit">Register claim</button>
+  </form></article>
+  ${selected ? `<article class="panel claim-detail"><div class="claim-detail-heading"><div><small class="eyebrow">${selected.id} · ${selected.policyId.toUpperCase()}</small><h2>${selected.type}</h2><p>${client?.name || "Unknown client"} · ${client?.phone || "No phone"} · ${selected.location || "Location not recorded"}</p></div><i class="priority ${selected.priority.toLowerCase()}">${selected.priority} priority</i></div>
+    <div class="claim-timeline">${["FNOL", "Triage", "Investigation", "Assessment", "Payment"].map((step, i) => `<div class="${i <= Math.max(0, ["New","Triage","Investigation","Assessment","Payment review","Closed"].indexOf(selected.status)) ? "done" : ""}"><i></i><span>${step}</span></div>`).join("")}</div>
+    <div class="claim-facts"><div><small>Loss date</small><strong>${fmtDate(selected.lossDate)}</strong></div><div><small>Reported</small><strong>${fmtDate(selected.reported)}</strong></div><div><small>Reserve</small><strong>${fmtKES(selected.reserve)}</strong></div><div><small>Paid to date</small><strong>${fmtKES(selected.paid)}</strong></div><div><small>Outstanding</small><strong>${fmtKES(Math.max(0, selected.reserve - selected.paid))}</strong></div></div>
+    <p class="claim-description">${selected.description || "No incident details recorded."}</p>
+    <form class="claim-update-form" data-update-claim="${selected.id}"><label>Status<select name="status">${statuses.map((status) => `<option ${selected.status === status ? "selected" : ""}>${status}</option>`).join("")}</select></label><label>Priority<select name="priority">${["Normal","High","Urgent"].map((priority) => `<option ${selected.priority === priority ? "selected" : ""}>${priority}</option>`).join("")}</select></label><label>Adjuster<input name="adjuster" value="${selected.adjuster || ""}" placeholder="Assign owner" /></label><label>Assessment vendor<input name="vendor" value="${selected.vendor || ""}" placeholder="Repairer, hospital or assessor" /></label><label>Reserve (KES)<input name="reserve" type="number" min="0" value="${selected.reserve}" /></label><label>Payment (KES)<input name="payment" type="number" min="0" placeholder="0" /></label><label class="wide">Add note<input name="note" placeholder="Assessment update, decision rationale or next action" /></label><button class="primary" type="submit">Save case update</button></form>
+    <div class="claim-lower"><div><h3>Evidence checklist</h3><div class="doc-list">${["Claim form", "Incident / police report", "Photos or medical records", "Repair estimate / invoices"].map((doc) => `<label><input type="checkbox" data-claim-doc="${selected.id}|${doc}" ${selected.documents.includes(doc) ? "checked" : ""} />${doc}</label>`).join("")}</div></div><div><h3>Activity history</h3><div class="claim-history">${selected.history.slice().reverse().map((entry) => `<p><i></i>${entry}</p>`).join("")}</div></div></div>
+  </article>` : '<article class="panel empty">Select a claim to review its details.</article>'}</div></section>`;
 }
 function leadRow(lead) {
   return `<div class="data-row"><div><strong>${lead.name}</strong><span>${lead.product}</span></div><div><b>${fmtKES(lead.value)}</b><small>${lead.stage}</small></div></div>`;
@@ -348,6 +396,27 @@ async function parseLeadUploadFile(file) {
 }
 function bindEvents() {
   document.querySelectorAll("[data-nav]").forEach((el) => el.addEventListener("click", () => { navigateTo(el.dataset.nav); }));
+  document.querySelectorAll("[data-claim]").forEach((el) => el.addEventListener("click", () => { state.selectedClaimId = el.dataset.claim; render(); }));
+  document.querySelectorAll("[data-claim-filter]").forEach((el) => el.addEventListener("click", () => { state.claimFilter = el.dataset.claimFilter; render(); }));
+  document.querySelector(".claim-search")?.addEventListener("input", (event) => { const pos = event.target.selectionStart; state.claimQuery = event.target.value; render(); const input = document.querySelector(".claim-search"); input?.focus(); input?.setSelectionRange(pos, pos); });
+  document.querySelectorAll("[data-claim-doc]").forEach((el) => el.addEventListener("change", () => {
+    const [claimId, ...nameParts] = el.dataset.claimDoc.split("|"); const name = nameParts.join("|"); const claim = state.claims.find((item) => item.id === claimId); if (!claim) return;
+    claim.documents = el.checked ? [...new Set([...claim.documents, name])] : claim.documents.filter((doc) => doc !== name);
+    claim.history.push(`${name} ${el.checked ? "received" : "removed"} · ${new Date().toLocaleDateString()}`); state.notice = `Evidence checklist updated: ${name}.`; render();
+  }));
+  document.querySelector(".fnol-form")?.addEventListener("submit", (event) => {
+    event.preventDefault(); const data = Object.fromEntries(new FormData(event.currentTarget)); const [clientId, policyId] = data.policy.split("|");
+    const claim = { id: `CL-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`, clientId, policyId, type: data.type.trim(), lossDate: data.lossDate, reported: new Date().toISOString().slice(0,10), location: data.location.trim(), description: data.description.trim(), status: "New", priority: "Normal", adjuster: "", vendor: "", reserve: 0, paid: 0, documents: [], history: [`FNOL received · ${new Date().toLocaleDateString()}`] };
+    state.claims.unshift(claim); state.selectedClaimId = claim.id; state.claimFilter = "All"; state.notice = `Claim ${claim.id} registered and added to the triage queue.`; render();
+  });
+  document.querySelector(".claim-update-form")?.addEventListener("submit", (event) => {
+    event.preventDefault(); const form = event.currentTarget; const data = Object.fromEntries(new FormData(form)); const claim = state.claims.find((item) => item.id === form.dataset.updateClaim); if (!claim) return;
+    const previousStatus = claim.status; claim.status = data.status; claim.priority = data.priority; claim.adjuster = data.adjuster.trim(); claim.vendor = data.vendor.trim(); claim.reserve = Math.max(0, Number(data.reserve) || 0);
+    const payment = Math.max(0, Number(data.payment) || 0); if (payment) claim.paid += payment;
+    const timestamp = new Date().toLocaleDateString(); if (previousStatus !== claim.status) claim.history.push(`Status changed: ${previousStatus} → ${claim.status} · ${timestamp}`);
+    if (payment) claim.history.push(`Payment recorded: ${fmtKES(payment)} · ${timestamp}`); if (data.note.trim()) claim.history.push(`${data.note.trim()} · ${timestamp}`);
+    state.notice = "Claim file updated with an activity record."; render();
+  });
   document.querySelectorAll("[data-history]").forEach((el) => el.addEventListener("click", () => { stepRoute(el.dataset.history === "next" ? 1 : -1); }));
   document.querySelector("[data-profile-toggle]")?.addEventListener("click", () => { state.profileOpen = !state.profileOpen; render(); });
   document.querySelectorAll("[data-move]").forEach((el) => el.addEventListener("click", () => { state.leads = moveLeadStage(state.leads, el.dataset.move, Number(el.dataset.dir)); state.notice = "Lead moved."; render(); }));

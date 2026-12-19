@@ -4,7 +4,7 @@
 << /Type /Catalog /Pages 2 0 R >>
 endobj
 2 0 obj
-<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R] /Count 4 >>
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R 12 0 R] /Count 5 >>
 endobj
 3 0 obj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
@@ -107,7 +107,7 @@ T*
 (  construction, Kenyan phone links, and seeded development data.) Tj
 T*
 ET
-BT /F1 8 Tf 500 28 Td (Page 1 of 4) Tj ET
+BT /F1 8 Tf 500 28 Td (Page 1 of 5) Tj ET
 endstream
 endobj
 6 0 obj
@@ -211,7 +211,7 @@ T*
 (  workspace. Assigned agents receive operating-system browser notifications for new) Tj
 T*
 ET
-BT /F1 8 Tf 500 28 Td (Page 2 of 4) Tj ET
+BT /F1 8 Tf 500 28 Td (Page 2 of 5) Tj ET
 endstream
 endobj
 8 0 obj
@@ -313,14 +313,14 @@ T*
 (administrator bootstrap and account-provisioning flow.) Tj
 T*
 ET
-BT /F1 8 Tf 500 28 Td (Page 3 of 4) Tj ET
+BT /F1 8 Tf 500 28 Td (Page 3 of 5) Tj ET
 endstream
 endobj
 10 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 11 0 R >>
 endobj
 11 0 obj
-<< /Length 2865 >>
+<< /Length 2954 >>
 stream
 BT
 /F1 10 Tf
@@ -413,26 +413,48 @@ T*
 T*
 (  browser alerts.) Tj
 T*
+(- Added development-only demo accounts for the sample administrator, agents, and) Tj
+T*
 ET
-BT /F1 8 Tf 500 28 Td (Page 4 of 4) Tj ET
+BT /F1 8 Tf 500 28 Td (Page 4 of 5) Tj ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 13 0 R >>
+endobj
+13 0 obj
+<< /Length 205 >>
+stream
+BT
+/F1 10 Tf
+55 790 Td
+14 TL
+(  customers, plus a simplified sign-in page with a responsive top hero carousel and) Tj
+T*
+(  quick demo-account selection.) Tj
+T*
+ET
+BT /F1 8 Tf 500 28 Td (Page 5 of 5) Tj ET
 endstream
 endobj
 xref
-0 12
+0 14
 0000000000 65535 f 
 0000000015 00000 n 
 0000000064 00000 n 
-0000000140 00000 n 
-0000000237 00000 n 
-0000000363 00000 n 
-0000003122 00000 n 
-0000003248 00000 n 
-0000006420 00000 n 
-0000006546 00000 n 
-0000009675 00000 n 
-0000009803 00000 n 
+0000000147 00000 n 
+0000000244 00000 n 
+0000000370 00000 n 
+0000003129 00000 n 
+0000003255 00000 n 
+0000006427 00000 n 
+0000006553 00000 n 
+0000009682 00000 n 
+0000009810 00000 n 
+0000012817 00000 n 
+0000012945 00000 n 
 trailer
-<< /Size 12 /Root 1 0 R >>
+<< /Size 14 /Root 1 0 R >>
 startxref
-12721
+13202
 %%EOF

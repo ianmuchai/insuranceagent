@@ -92,3 +92,4 @@ A production deployment requires a persistent-volume Node host. Static-only host
 - Replaced browser-only claims, chat, notifications, profile, lead, task, commission, and settings writes with backend operations.
 - Added secure claim file upload/download, customer agent assignment, SMS/email delivery adapters, OpenAI Responses API integration, configurable claims-system outbox and signed webhook support, and Docker deployment configuration.
 - Added role-specific Help chat options, customer AI access, required claim contact/intake fields, compulsory agent notification permission, and claim-linked browser alerts.
+- Added development-only demo accounts for the sample administrator, agents, and customers, plus a simplified sign-in page with a responsive top hero carousel and quick demo-account selection.

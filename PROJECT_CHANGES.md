@@ -1,80 +1,86 @@
 ﻿# BizYako Insurance Workspace — Project Changes
 
-## Project overview
+## Overview
 
-BizYako is a responsive insurance workspace for agent and customer demo flows. The interface combines policy and client views, claims intake and tracking, lead management, renewals, quotes, commissions, notifications, reports, and agent/customer messaging.
+Responsive insurance operations workspace for staff and policyholders. The application now includes a same-origin Node.js backend, persistent SQLite records, authenticated sessions, role-scoped APIs, server-backed customer messaging, claim evidence storage, notification and delivery records, an AI assistant integration point, and configurable claims-system connectors.
 
 ## Technology stack
 
-- **Frontend:** HTML5, CSS3, vanilla JavaScript using native ES modules.
-- **Runtime and local development:** Node.js for the built-in test runner; Python's static HTTP server for `npm run dev` on port 5173.
-- **Persistence:** Browser `localStorage` under `bizyako-workspace-v1` for the demo workspace state.
-- **Spreadsheet imports:** SheetJS `xlsx` 0.18.5 loaded from jsDelivr for XLS/XLSX parsing; CSV parsing is implemented in the project.
-- **Installable/offline shell:** Web App Manifest and a service worker using the browser Cache API.
-- **Deployment:** Static application assets served through the GitHub `main` branch and connected Vercel deployment.
-- **External application dependencies:** No bundled npm runtime dependencies. No server framework or database package is configured.
+- Frontend: HTML, CSS, vanilla JavaScript, and native ES modules.
+- Backend: Node.js 24 HTTP server using built-in `node:http`, `node:crypto`, and `node:sqlite` modules.
+- Database: SQLite with WAL mode, foreign keys, busy timeout, and a persistent `/data` volume in the Docker deployment.
+- Authentication: scrypt password hashes, opaque server-side sessions, HttpOnly/Secure/SameSite cookies, CSRF tokens, account lockout, role checks, and administrator audit events.
+- Realtime: same-origin Server-Sent Events for claim and chat changes.
+- File storage: private local claim-document storage with MIME allowlist, file-signature checks, 10 MB upload limit, SHA-256 records, and authenticated download routes.
+- Customer delivery: optional Twilio SMS/WhatsApp and Resend email integrations.
+- AI: optional server-side OpenAI Responses API client. No API key is sent to the browser. Requests use `store: false`; the assistant is limited to staff workflow guidance and requires human review.
+- Deployment: Docker and Docker Compose with persistent SQLite and upload storage. Node.js 24 or later is required.
+- PWA: Web App Manifest, application icons, and a service worker shell cache.
 
 ## Frontend modules
 
-### `src/app.mjs`
+- `src/app.mjs`: single-page application, login gate, customer and staff views, API hydration, live updates, profile and account forms, chat, assistant, notifications, evidence uploads, and application navigation.
+- `src/api.mjs`: same-origin fetch wrapper, CSRF token handling, sign-in/out, session restoration, and administrator agent-view controls.
+- `src/insuranceCore.mjs`: insurance domain calculations, dashboard metrics, renewals, quote estimates, commission calculations, lead parsing/import, notification queue construction, Kenyan phone links, and seeded development data.
+- `src/styles.css`: responsive visual system and page, form, card, mobile, and assistant styles.
 
-Single-page application shell and interactions. Renders route views, binds form and navigation events, restores and persists workspace state, and connects the customer/agent claim and messaging flows.
+## Backend modules
 
-### `src/insuranceCore.mjs`
+- `server/server.mjs`: HTTP server, secure static-file allowlist, API dispatch, CSP/security headers, server lifecycle, session cleanup, and integration outbox worker.
+- `server/api.mjs`: authentication, claims, policies, customers, agents, leads, tasks, commissions, reports, settings, notifications, document upload/download, messaging, integrations, reminders, AI, and administrator account routes.
+- `server/api-common.mjs`: validation, role and CSRF checks, origin checks, audit and notification helpers, row shaping, and live-event subscriptions.
+- `server/auth.mjs`: password hashing and verification, database-backed sessions, CSRF tokens, cookie management, and session expiry.
+- `server/database.mjs`: SQLite schema, indexes, organization setup, development fixtures, and account creation.
+- `server/integrations.mjs`: provider catalog, generic bearer-token claims outbox, HMAC webhook verification, and provider status.
+- `server/delivery.mjs`: optional Twilio and Resend delivery adapters.
+- `scripts/create-admin.mjs`: first administrator bootstrap flow.
 
-Reusable domain logic and seeded demo data. Exports route normalization, Kenyan shilling and date formatting, renewal calculations, commission ledger calculations, quote comparison, lead stage movement and import normalization, dashboard metrics, notifications, phone normalization/contact links, tasks, settings, agent reports, and profile updates.
+## Functional backend areas
 
-### `src/styles.css`
+- Staff and customer accounts with administrator provisioning, account disable/enable controls, password-change endpoint, secure sign-in/out, failed-login lockout, and role-aware data access.
+- Administrator agent-view mode with audit events and a return-to-admin action.
+- Persistent customer and policy records, customer agent assignment, leads, claim notices, claim lifecycle updates, claim history, tasks, commission records, and application settings.
+- Claim evidence uploads for PDF, JPEG, PNG, and WebP with private downloads restricted to the assigned customer, their account, or an authorized staff account.
+- Database-backed chat threads, notifications, notification review state, delivery history, claim updates, and same-origin live event refresh.
+- Optional SMS, WhatsApp, and email delivery. External credentials are only read from backend environment variables.
+- Optional OpenAI Responses API assistant for staff. The assistant does not determine liability, coverage, medical matters, fraud, legal outcomes, or claim payments.
+- SQLite-backed integration outbox with retries and HMAC-verified webhook endpoint support.
+- Development uses sample records. Production mode creates a clean workspace and does not insert demo customer, lead, claim, or task records.
 
-Application styling for the dashboard, claims desk, forms, cards, navigation, responsive layouts, profile and login surfaces, customer portal, notifications, and assistant panel.
+## Claims platform references and integration boundary
 
-### `index.html`
+Guidewire ClaimCenter/InsuranceSuite, Duck Creek Claims/Suite, Sapiens ClaimsPro, ServiceNow Financial Services Operations, Snapsheet, Mitchell International, ClaimVantage, TriZetto, and Origami Risk are listed as configurable integration targets. Gartner Peer Insights is a product reference only. Provider status, outbound delivery, webhook verification, retries, and secrets are handled by the integration layer.
 
-Application document, stylesheet and module entry points, install metadata links, and the SheetJS CDN script.
+The connectors use a generic bearer-token HTTP adapter and a configurable endpoint path. Vendor-specific production integration still requires each customer's API contract, authentication method, tenant URL, data mapping, webhook signature rules, and credentials. No vendor credentials or contracts are included in the repository. Quote comparison continues to use the application's estimate data and is not a live insurer rating integration.
 
-### PWA and visual assets
+## Local setup and production deployment
 
-`manifest.webmanifest` defines the installable application metadata and icons. `sw.js` caches the same-origin application shell and serves cached files when available. `app-icon.svg`, `app-icon-192.png`, and `app-icon-512.png` provide application icons.
+1. Install Node.js 24 or later.
+2. Copy `.env.example` to `.env` and configure the organization, database, upload directory, and public application origin.
+3. Run `npm run setup-admin` to create the first administrator account.
+4. Run `npm start` to serve both the frontend and API on port 3000.
+5. For Docker, create `.env`, then run `docker compose up --build -d`. The named `bizyako-data` volume stores SQLite and claim documents.
+6. Set provider credentials only for enabled integrations. Keep secrets in the hosting provider's encrypted environment configuration.
 
-### Tests
+A production deployment requires a persistent-volume Node host. Static-only hosting does not run the SQLite backend. SQLite is configured for a single application instance; horizontal multi-instance deployment requires a shared production database and object storage. Back up `/data/bizyako.sqlite` and `/data/uploads` together.
 
-`test/insuranceCore.test.mjs` covers domain calculations and data transformations. `test/appRendering.test.mjs` covers selected rendered interface controls and views. The package script for the suite is `npm test`.
+## API groups
 
-## Implemented product areas
+- `/api/auth/*`: session status, sign-in, sign-out, password change, administrator agent-view mode.
+- `/api/workspace`, `/api/events`: role-scoped workspace hydration and Server-Sent Events.
+- `/api/clients`, `/api/agents`, `/api/policies`, `/api/leads`, `/api/claims`: core insurance records and workflows.
+- `/api/chat/messages`, `/api/notifications/*`, `/api/reminders`, `/api/communications/send`: messaging and delivery.
+- `/api/tasks`, `/api/commissions`, `/api/renewals`, `/api/quotes/compare`, `/api/reports/summary`: operational tools.
+- `/api/admin/users`, `/api/settings`, `/api/integrations`: administrator controls.
+- `/api/claims/:id/documents`: authenticated evidence upload and download.
+- `/api/assistant`: optional staff-only OpenAI Responses endpoint.
+- `/api/integrations/:provider/webhook`: HMAC-authenticated provider event receiver.
 
-- Agent dashboard with operational metrics, pipeline chart, renewal summary, and follow-up tasks.
-- Claims desk with first notice of loss intake, claim queue, filtering, status timeline, claim details, documents, and history.
-- Customer portal with policy and claim visibility, claim submission, agent assignment, and claim updates.
-- Agent directory and selectable demo profiles.
-- Lead list and pipeline with stage movement, manual entry, and CSV/XLS/XLSX import.
-- Renewal tracking and reminders, quote estimates and insurer comparison, commission ledger, notifications, reports, and settings.
-- Kenyan phone normalization and generated call, SMS, and WhatsApp contact links.
-- Browser-persisted demo workspace records, including customer profiles, claims, profile assignments, chat messages, and claim notices.
-- Responsive layouts for desktop and mobile, installable PWA metadata, and application shell caching.
-- PACIS-inspired navy and blue interface palette across the sidebar, actions, claims controls, pipeline chart, assistant, and application icon. Red and green remain available for semantic states such as alerts and availability.
-- Back/Next section navigation, reporting period control, and notification access in the application header.
-- Session-aware header action: **Log out** for an active demo session and **Log in** after sign-out.
+## Change history
 
-## Assistant and chat design
-
-The assistant is a fixed floating control in the lower-right corner. The updated launcher icon combines a conversation bubble with a sparkle mark. Opening it reveals a collapsible panel with **Notifications** and **Chat** tabs and notification counts.
-
-The notifications view surfaces claim notices and updates. The chat view renders a message transcript and composer. Agent mode selects a customer thread; customer mode displays the assigned agent and supports changing the assigned demo agent. Customer claim submissions create claim records and corresponding notices for the agent workspace. Messages and notices are saved in the current browser's local workspace.
-
-## Backend and integration scope
-
-The repository contains no application server, API routes, database, authentication provider, real-time messaging service, AI model client, or external claims platform integration. Sign-in, sign-out, agent selection, claims, notifications, and chat run as browser-side demo flows backed by local storage. A message entered in one browser is not delivered to another browser or user. The assistant panel is a notification and agent-chat interface; it does not call an AI chatbot service.
-
-Guidewire ClaimCenter/InsuranceSuite, Gartner Peer Insights, Duck Creek Claims/Suite, Sapiens ClaimsPro, ServiceNow Financial Services Operations, Snapsheet, Mitchell International, ClaimVantage, TriZetto, and Origami Risk were supplied as product references. No vendor API, package, connector, or live data integration for those platforms is present in the codebase.
-
-The sign-in modal identifies its profiles as demo sign-in and notes that secure accounts require a connected authentication service. Production use of shared accounts, server-backed messaging, AI assistance, or claims platform integrations requires corresponding backend services and credentials.
-
-## Change history during this project
-
-- Added an insurance-agent workspace with dashboard metrics, leads, renewal reminders, quote estimates, commissions, notifications, reports, tasks, settings, and contact actions.
-- Added CSV lead parsing, spreadsheet upload controls, and lead import normalization.
-- Refined dashboard charts, typography, date and notification controls, card spacing, side navigation, route controls, and responsive mobile layouts.
-- Added the claims desk, first notice of loss forms, claim status updates, history, and customer-facing claim submission and notifications.
-- Added the customer portal, selectable agent profiles, browser-persisted agent/customer chat threads, and a collapsible assistant panel with notification and chat tabs.
-- Added installable PWA metadata, app icons, service worker shell caching, login/profile surfaces, and session-aware login/logout labels.
-- Applied the PACIS-inspired blue theme and refreshed the floating assistant launcher icon.
+- Added dashboard, claim intake and tracking, client/policy views, lead pipeline, renewals, quotes, commission tracking, notifications, reports, tasks, settings, and staff/customer portal screens.
+- Refined typography, card spacing, sidebar, navigation controls, notification/date treatment, pipeline visualization, and mobile layouts.
+- Added PACIS-inspired blue styling, refreshed assistant icon, collapsible floating panel, and PWA installation support.
+- Added authenticated Node.js APIs, SQLite persistence, account administration, role-scoped access, audit and claim history, CSRF checks, session lockout, and live event delivery.
+- Replaced browser-only claims, chat, notifications, profile, lead, task, commission, and settings writes with backend operations.
+- Added secure claim file upload/download, customer agent assignment, SMS/email delivery adapters, OpenAI Responses API integration, configurable claims-system outbox and signed webhook support, and Docker deployment configuration.

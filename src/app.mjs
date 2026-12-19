@@ -24,6 +24,7 @@ import {
   toggleTask,
   updateSetting,
 } from "./insuranceCore.mjs";
+import { apiRequest, restoreSession, setCsrfToken, signIn, signOut, switchAgent } from "./api.mjs";
 
 const state = {
   active: routeFromUrl(globalThis.location?.href || "https://bizyako.local/"),
@@ -61,11 +62,16 @@ const state = {
   },
   notice: "All systems ready.",
   uploadSummary: "CSV, XLS, and XLSX lead uploads are ready.",
-  session: { role: "agent", profileId: "a1" },
-  loginOpen: false,
+  session: { role: "agent", profileId: "a1", authenticated: false },
+  loginOpen: true,
   installAvailable: false,
   assistantOpen: false,
   assistantTab: "notifications",
+  assistantHistory: [],
+  assistantEnabled: false,
+  employeeReports: [],
+  provisionedUsers: [],
+  integrationOutbox: [],
   agents: [
     { id: "a1", name: "Peter Agent", role: "Admin", specialty: "Motor & SME", phone: "+254 700 000 101", email: "peter@bizyako.example", available: true },
     { id: "a2", name: "Mary Wambui", role: "Claims handler", specialty: "Medical & life claims", phone: "+254 700 000 102", email: "mary@bizyako.example", available: true },
@@ -77,37 +83,8 @@ const state = {
   claimUpdates: [],
 };
 
-const WORKSPACE_STORAGE_KEY = "bizyako-workspace-v1";
-const persistentStateKeys = [
-  "clients", "leads", "ledger", "reminders", "sentNotifications", "renewalFilter",
-  "quoteType", "quoteSum", "clientQuery", "selectedClientId", "claims", "selectedClaimId",
-  "claimQuery", "claimFilter", "agentProfile", "tasks", "settings", "uploadSummary",
-  "session", "agents", "userProfiles", "selectedChatUserId", "chatMessages", "claimUpdates",
-];
-
-function restoreWorkspace() {
-  try {
-    const saved = JSON.parse(globalThis.localStorage?.getItem(WORKSPACE_STORAGE_KEY) || "null");
-    if (!saved || typeof saved !== "object") return;
-    for (const key of persistentStateKeys) {
-      if (Object.hasOwn(saved, key) && saved[key] !== undefined) state[key] = saved[key];
-    }
-    state.quoteResults = compareQuotes(state.quoteType, state.quoteSum);
-  } catch {
-    // Storage can be disabled or contain an older, invalid snapshot; use the seed data.
-  }
-}
-
-function persistWorkspace() {
-  try {
-    const snapshot = Object.fromEntries(persistentStateKeys.map((key) => [key, state[key]]));
-    globalThis.localStorage?.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(snapshot));
-  } catch {
-    state.notice = "Changes are active for this session, but browser storage is unavailable.";
-  }
-}
-
-restoreWorkspace();
+function restoreWorkspace() {}
+function persistWorkspace() {}
 
 function routeUrl(route) {
   const url = new URL(globalThis.location?.href || "https://bizyako.local/");
@@ -173,6 +150,10 @@ function stepRoute(direction) {
   const nextIndex = (index + direction + routes.length) % routes.length;
   navigateTo(routes[nextIndex][0]);
 }
+async function saveBackendAction(path, body, success, method = "POST") {
+  try { await apiRequest(path,{method,body}); await refreshWorkspace(); state.notice=success; render(); }
+  catch(error) { state.notice=error.message; render(); }
+}
 
 function profileEditor() {
   return `<form class="profile-editor"><label>Display name<input name="name" value="${escapeHtml(currentAgent().name)}" required /></label><label>Role<select name="role"><option value="Admin" ${currentAgent().role === "Admin" ? "selected" : ""}>Admin</option><option value="Claims handler" ${currentAgent().role === "Claims handler" ? "selected" : ""}>Claims handler</option><option value="Insurance agent" ${currentAgent().role === "Insurance agent" ? "selected" : ""}>Insurance agent</option></select></label><button class="primary alt profile-save" type="submit">Save changes</button></form>`;
@@ -186,6 +167,47 @@ function currentAgent() { return state.agents.find((agent) => agent.id === state
 function currentUser() { return state.userProfiles.find((user) => user.id === state.session?.profileId) || state.userProfiles[0]; }
 function currentProfile() { return state.session?.role === "user" ? currentUser() : currentAgent(); }
 function isLoggedIn() { return state.session?.authenticated !== false; }
+let liveEvents;
+function applyWorkspace(data) {
+  state.session = data.session;
+  state.agents = data.agents || [];
+  state.clients = data.clients || [];
+  state.claims = data.claims || [];
+  state.leads = data.leads || [];
+  state.tasks = data.tasks || [];
+  state.ledger = data.ledger || [];
+  state.settings = data.settings || state.settings;
+  state.chatMessages = data.chatMessages || [];
+  state.claimUpdates = data.claimUpdates || [];
+  state.notifications = data.notifications || [];
+  state.integrations = data.integrations || [];
+  state.assistantEnabled = Boolean(data.assistantEnabled);
+  state.reviewedNotifications = data.reviewedNotifications || [];
+  state.userProfiles = state.clients.map((client) => ({id:client.id,name:client.name,phone:client.phone,agentId:client.agentId}));
+  if (!state.clients.some((client) => client.id === state.selectedClientId)) state.selectedClientId = state.clients[0]?.id || "";
+  if (state.session.role === "user") state.selectedChatUserId = state.session.profileId;
+  else if (!state.clients.some((client) => client.id === state.selectedChatUserId)) state.selectedChatUserId = state.clients[0]?.id || "";
+  if (!state.claims.some((claim) => claim.id === state.selectedClaimId)) state.selectedClaimId = state.claims[0]?.id || "";
+}
+async function refreshWorkspace() { applyWorkspace(await apiRequest("/api/workspace")); if (state.session.role === "agent") { try { const result=await apiRequest("/api/reports/summary"); state.employeeReports=result.employees||[]; state.reportMetrics=result.metrics; } catch {} if (state.session.isAdmin) { try { state.provisionedUsers=(await apiRequest("/api/admin/users")).users||[]; state.integrationOutbox=(await apiRequest("/api/integrations/outbox")).items||[]; } catch {} } } }
+function connectLiveEvents() {
+  liveEvents?.close();
+  liveEvents = new EventSource("/api/events");
+  liveEvents.addEventListener("update", async () => { try { await refreshWorkspace(); render(); } catch {} });
+  liveEvents.addEventListener("error", () => { if (liveEvents?.readyState === EventSource.CLOSED) liveEvents = null; });
+}
+async function initializeBackend() {
+  try {
+    const user = await restoreSession();
+    if (!user) { state.session.authenticated = false; state.loginOpen = true; render(); return; }
+    state.session = { ...user, role: user.role === "customer" ? "user" : "agent", authenticated: true };
+    await refreshWorkspace(); state.loginOpen = false; state.notice = "Connected to the secure workspace."; connectLiveEvents();
+  } catch (error) {
+    state.session.authenticated = false; state.loginOpen = true;
+    state.notice = `Backend connection unavailable: ${error.message}`;
+  }
+  render();
+}
 function visibleNavigation() {
   return state.session.role === "user"
     ? navItems.filter(([id]) => ["dashboard", "portal"].includes(id))
@@ -193,15 +215,17 @@ function visibleNavigation() {
 }
 
 function loginModal() {
-  return `<div class="modal-backdrop"><form class="login-modal"><button class="modal-close" type="button" data-login-close aria-label="Close">×</button><div class="login-mark">${icon.home}</div><p class="eyebrow">BIZYAKO WORKSPACE</p><h2>Sign in to continue</h2><p>Choose a demo profile to open the agent or customer view.</p><label>Sign in as<select name="role" data-login-role><option value="agent">Insurance agent</option><option value="user">Customer</option></select></label><label data-agent-choice>Agent profile<select name="agentId">${state.agents.map((agent) => `<option value="${agent.id}">${agent.name} · ${agent.role}</option>`).join("")}</select></label><label data-user-choice hidden>Customer profile<select name="userId">${state.userProfiles.map((user) => `<option value="${user.id}">${user.name} · Customer</option>`).join("")}</select></label><button class="primary login-submit" type="submit">Sign in</button><small>Demo sign-in only. Secure accounts need a connected authentication service.</small></form></div>`;
+  return `<main class="auth-screen"><section class="login-modal"><div class="login-mark">${icon.home}</div><p class="eyebrow">BIZYAKO WORKSPACE</p><h1>Sign in</h1><p>Use an account provisioned for this workspace.</p><form class="login-form"><label>Email address<input name="email" type="email" autocomplete="username" required maxlength="254" /></label><label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="256" /></label><button class="primary login-submit" type="submit">Sign in</button></form><p class="login-error" role="status">${escapeHtml(state.notice)}</p></section></main>`;
 }
-
+function securityEditor() {
+  return `<form class="security-editor"><div class="panel-title">Account security</div><label>Current password<input name="oldPassword" type="password" autocomplete="current-password" required /></label><label>New password<input name="newPassword" type="password" minlength="12" autocomplete="new-password" required /></label><button class="primary" type="submit">Change password</button></form>`;
+}
 function floatingAssistant(notifications) {
   if (!state.assistantOpen) return `<button class="assistant-launcher" data-assistant-toggle aria-label="Open assistant">${icon.assistant}<span>Help</span></button>`;
   const count = state.session.role === "agent"
     ? notifications.length + state.claimUpdates.filter((update) => !update.read).length
     : state.claimUpdates.filter((update) => update.userId === currentUser().id).length;
-  return `<aside class="assistant-panel"><header><div><span class="assistant-status"></span><strong>BizYako Assistant</strong><small>${state.session.role === "agent" ? "Agent workspace" : "Customer support"}</small></div><button data-assistant-toggle aria-label="Close assistant">×</button></header><div class="assistant-tabs"><button class="${state.assistantTab === "notifications" ? "selected" : ""}" data-assistant-tab="notifications">Notifications${count ? `<b>${count}</b>` : ""}</button><button class="${state.assistantTab === "chat" ? "selected" : ""}" data-assistant-tab="chat">Chat</button></div>${state.assistantTab === "chat" ? assistantChatView() : assistantNotificationsView(notifications)}</aside>`;
+  return `<aside class="assistant-panel"><header><div><span class="assistant-status"></span><strong>BizYako Assistant</strong><small>${state.session.role === "agent" ? "Agent workspace" : "Customer support"}</small></div><button data-assistant-toggle aria-label="Close assistant">×</button></header><div class="assistant-tabs"><button class="${state.assistantTab === "notifications" ? "selected" : ""}" data-assistant-tab="notifications">Notifications${count ? `<b>${count}</b>` : ""}</button><button class="${state.assistantTab === "chat" ? "selected" : ""}" data-assistant-tab="chat">Chat</button>${state.session.role === "agent" && state.assistantEnabled ? `<button class="${state.assistantTab === "ai" ? "selected" : ""}" data-assistant-tab="ai">AI assistant</button>` : ""}</div>${state.assistantTab === "chat" ? assistantChatView() : state.assistantTab === "ai" ? assistantAiView() : assistantNotificationsView(notifications)}</aside>`;
 }
 const icon = {
   assistant: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.2a7.2 7.2 0 0 1-7.2 7.2H7l-4 2v-6.2a7.2 7.2 0 1 1 14.4-3"/><path d="M7.5 11.5h4M7.5 14.5h2.8"/><path d="m17.2 3.4.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8z"/></svg>',
@@ -224,11 +248,20 @@ const icon = {
 };
 
 function render() {
+  if (!isLoggedIn()) {
+    document.querySelector("#app").innerHTML = loginModal();
+    bindEvents();
+    return;
+  }
   if (state.session.role === "user" && !["dashboard", "portal"].includes(state.active)) state.active = "dashboard";
   if (state.session.role === "agent" && state.active === "portal") state.active = "dashboard";
   persistWorkspace();
   const metrics = buildDashboardMetrics(state.clients, state.leads, state.ledger);
-  const notifications = buildNotificationQueue({ clients: state.clients, leads: state.leads, ledger: state.ledger });
+  const computedNotifications = buildNotificationQueue({ clients: state.clients, leads: state.leads, ledger: state.ledger });
+  const persistedPolicyIds = new Set((state.notifications||[]).filter(item=>item.eventType==="policy.renewal").map(item=>String(item.claimId).split(":")[0]));
+  const generated = computedNotifications.filter(item=>!item.policyId||!persistedPolicyIds.has(item.policyId));
+  const persisted = (state.notifications||[]).map(item=>({id:item.id,type:item.eventType.replaceAll(".","_"),title:item.title,detail:item.detail,urgency:"medium",relevantParties:[],clientId:state.claims.find(claim=>claim.id===item.claimId)?.clientId,policyId:item.eventType==="policy.renewal"?item.claimId:"",eventType:item.eventType}));
+  const notifications = [...persisted,...generated];
   const profile = currentProfile();
   const nav = visibleNavigation();
   document.querySelector("#app").innerHTML = `
@@ -240,7 +273,7 @@ function render() {
             ${icon[key]}<span>${label}</span>
           </button>`).join("")}</nav>
         <button class="agent-card" data-profile-toggle><div class="avatar">${escapeHtml(profile.name.charAt(0).toUpperCase())}</div><div><strong>${escapeHtml(profile.name)}</strong><small>${escapeHtml(state.session.role === "agent" ? profile.role : "Customer account")} · Edit profile</small></div></button>
-        ${state.profileOpen && state.session.role === "agent" ? profileEditor() : ""}
+        ${state.session.isViewingAsAgent ? `<button class="return-admin-button" data-return-admin>Return to admin workspace</button>` : ""}${state.profileOpen ? state.session.role === "agent" ? `${profileEditor()}${securityEditor()}` : securityEditor() : ""}
       </aside>
       <main class="main">
         <header class="topbar">
@@ -345,7 +378,7 @@ function userDashboard() {
 }
 
 function agentsView() {
-  return `<section class="agent-directory-intro"><div><span class="eyebrow">TEAM DIRECTORY</span><h2>Agent profiles</h2><p>Choose the active agent profile for this local demo workspace.</p></div></section><section class="agent-directory">${state.agents.map((agent) => `<article class="panel agent-profile-card ${state.session.profileId === agent.id ? "current" : ""}"><div class="agent-profile-top"><div class="avatar">${agent.name.charAt(0)}</div><span class="availability ${agent.available ? "available" : "away"}">${agent.available ? "Available" : "Away"}</span></div><h3>${agent.name}</h3><p>${agent.role}</p><small>${agent.specialty}</small><div class="agent-contact"><span>${agent.email}</span><span>${agent.phone}</span></div><button class="secondary-button" data-select-agent="${agent.id}">${state.session.profileId === agent.id ? "Current profile" : "Use this profile"}</button></article>`).join("")}</section>`;
+  return `<section class="agent-directory-intro"><div><span class="eyebrow">TEAM DIRECTORY</span><h2>Agent profiles</h2><p>Agent access is controlled by workspace accounts.</p></div></section><section class="agent-directory">${state.agents.map((agent) => `<article class="panel agent-profile-card ${state.session.profileId === agent.id ? "current" : ""}"><div class="agent-profile-top"><div class="avatar">${escapeHtml(agent.name.charAt(0))}</div><span class="availability ${agent.available ? "available" : "away"}">${agent.available ? "Available" : "Away"}</span></div><h3>${escapeHtml(agent.name)}</h3><p>${escapeHtml(agent.role)}</p><small>${escapeHtml(agent.specialty)}</small><div class="agent-contact"><span>${escapeHtml(agent.email)}</span><span>${escapeHtml(agent.phone)}</span></div>${state.session.isAdmin ? `<button class="secondary-button" data-select-agent="${agent.id}">${state.session.profileId === agent.id ? "Current profile" : "Switch to agent"}</button>` : state.session.profileId===agent.id?"<span>Current profile</span>":""}</article>`).join("")}</section>`;
 }
 
 function userPortalView() {
@@ -354,17 +387,22 @@ function userPortalView() {
   const agent = state.agents.find((item) => item.id === user.agentId) || state.agents[0];
   const claims = state.claims.filter((claim) => claim.clientId === client.id);
   const updates = state.claimUpdates.filter((update) => update.userId === user.id);
-  return `<section class="portal-welcome"><div><span class="eyebrow">CUSTOMER PORTAL</span><h2>Your cover and claims</h2><p>Submit a claim notice and contact ${agent.name}, your assigned agent.</p></div><button class="secondary-button" data-assistant-open-tab="chat">${icon.chat}<span>Chat with agent</span></button></section><section class="portal-layout"><div class="portal-main"><article class="panel"><div class="panel-title">Report a claim</div><form class="user-claim-form"><label>Policy<select name="policyId" required>${client.policies.map((policy) => `<option value="${policy.id}">${policy.type} · ${policy.insurer}</option>`).join("")}</select></label><label>What happened?<input name="type" required placeholder="e.g. Motor accident" /></label><label>Date of incident<input name="lossDate" type="date" required /></label><label>Location<input name="location" placeholder="Town or facility" /></label><label class="wide">Details<textarea name="description" rows="3" placeholder="Tell your agent what happened and how to reach you."></textarea></label><button class="primary" type="submit">Submit claim notice</button></form></article><article class="panel"><div class="panel-title">My claims</div>${claims.length ? claims.map((claim) => `<div class="portal-claim-row"><div><strong>${claim.id} · ${escapeHtml(claim.type)}</strong><span>${fmtDate(claim.lossDate)} · ${escapeHtml(claim.location || "Location not provided")}</span></div><b class="claim-status">${escapeHtml(claim.status)}</b></div>`).join("") : '<div class="empty">No claims have been submitted yet.</div>'}</article></div><aside class="portal-side"><article class="panel"><div class="panel-title">Your assigned agent</div><div class="agent-summary"><div class="avatar">${escapeHtml(agent.name.charAt(0))}</div><div><strong>${escapeHtml(agent.name)}</strong><span>${escapeHtml(agent.specialty)}</span><span>${escapeHtml(agent.email)}</span></div></div><label class="attach-agent">Attach an agent<select data-assigned-agent>${state.agents.map((item) => `<option value="${escapeHtml(item.id)}" ${item.id === agent.id ? "selected" : ""}>${escapeHtml(item.name)} · ${escapeHtml(item.role)}</option>`).join("")}</select></label><button class="primary chat-agent-button" data-assistant-open-tab="chat">Open chat</button></article><article class="panel"><div class="panel-title">Claim notifications</div>${updates.map((update) => `<div class="portal-update"><strong>${escapeHtml(update.title)}</strong><span>${escapeHtml(update.detail)}</span><small>${escapeHtml(update.createdAt)}</small></div>`).join("") || '<div class="empty">Claim updates from your agent will appear here.</div>'}</article></aside></section>`;
+  return `<section class="portal-welcome"><div><span class="eyebrow">CUSTOMER PORTAL</span><h2>Your cover and claims</h2><p>Submit a claim notice and contact ${agent.name}, your assigned agent.</p></div><button class="secondary-button" data-assistant-open-tab="chat">${icon.chat}<span>Chat with agent</span></button></section><section class="portal-layout"><div class="portal-main"><article class="panel"><div class="panel-title">Report a claim</div><form class="user-claim-form"><label>Policy<select name="policyId" required>${client.policies.map((policy) => `<option value="${policy.id}">${policy.type} · ${policy.insurer}</option>`).join("")}</select></label><label>What happened?<input name="type" required placeholder="e.g. Motor accident" /></label><label>Date of incident<input name="lossDate" type="date" required /></label><label>Location<input name="location" placeholder="Town or facility" /></label><label class="wide">Details<textarea name="description" rows="3" placeholder="Tell your agent what happened and how to reach you."></textarea></label><button class="primary" type="submit">Submit claim notice</button></form></article><article class="panel"><div class="panel-title">My claims</div>${claims.length ? claims.map((claim) => `<div class="portal-claim-row"><div><strong>${claim.id} · ${escapeHtml(claim.type)}</strong><span>${fmtDate(claim.lossDate)} · ${escapeHtml(claim.location || "Location not provided")}</span></div><b class="claim-status">${escapeHtml(claim.status)}</b><label class="portal-upload">Add document<input type="file" data-claim-upload="${escapeHtml(claim.id)}" accept="application/pdf,image/jpeg,image/png,image/webp" /></label>${(claim.documents||[]).map((doc)=>`<a class="document-link" href="${escapeHtml(doc.downloadUrl)}">${escapeHtml(doc.fileName)} &middot; Download</a>`).join("")}</div>`).join("") : '<div class="empty">No claims have been submitted yet.</div>'}</article></div><aside class="portal-side"><article class="panel"><div class="panel-title">Your assigned agent</div><div class="agent-summary"><div class="avatar">${escapeHtml(agent.name.charAt(0))}</div><div><strong>${escapeHtml(agent.name)}</strong><span>${escapeHtml(agent.specialty)}</span><span>${escapeHtml(agent.email)}</span></div></div><label class="attach-agent">Attach an agent<select data-assigned-agent>${state.agents.map((item) => `<option value="${escapeHtml(item.id)}" ${item.id === agent.id ? "selected" : ""}>${escapeHtml(item.name)} · ${escapeHtml(item.role)}</option>`).join("")}</select></label><button class="primary chat-agent-button" data-assistant-open-tab="chat">Open chat</button></article><article class="panel"><div class="panel-title">Claim notifications</div>${updates.map((update) => `<div class="portal-update"><strong>${escapeHtml(update.title)}</strong><span>${escapeHtml(update.detail)}</span><small>${escapeHtml(update.createdAt)}</small></div>`).join("") || '<div class="empty">Claim updates from your agent will appear here.</div>'}</article></aside></section>`;
 }
 
 function assistantNotificationsView(notifications) {
   if (state.session.role === "user") {
     const updates = state.claimUpdates.filter((update) => update.userId === currentUser().id).slice().reverse();
-    return `<div class="assistant-content">${updates.map((update) => `<article class="assistant-notice"><span class="assistant-notice-icon">${icon.claims}</span><div><strong>${escapeHtml(update.title)}</strong><p>${escapeHtml(update.detail)}</p><small>${escapeHtml(update.createdAt)}</small></div></article>`).join("") || '<div class="assistant-empty">No claim notifications yet. Updates from your agent will show here.</div>'}</div>`;
+    const alerts=(state.notifications||[]).filter(item=>!item.eventType.startsWith("claim.")).map(item=>`<article class="assistant-notice"><span class="assistant-notice-icon">${icon.bell}</span><div><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.detail)}</p><small>${escapeHtml(item.createdAt)}</small></div></article>`).join("");
+    return `<div class="assistant-content">${alerts}${updates.map((update) => `<article class="assistant-notice"><span class="assistant-notice-icon">${icon.claims}</span><div><strong>${escapeHtml(update.title)}</strong><p>${escapeHtml(update.detail)}</p><small>${escapeHtml(update.createdAt)}</small></div></article>`).join("") || '<div class="assistant-empty">No claim notifications yet. Updates from your agent will show here.</div>'}</div>`;
   }
   const updates = state.claimUpdates.slice().reverse().map((update) => `<article class="assistant-notice"><span class="assistant-notice-icon">${icon.claims}</span><div><strong>${escapeHtml(update.title)}</strong><p>${escapeHtml(update.detail)}</p><small>${escapeHtml(update.createdAt)} · ${escapeHtml(update.clientName)}</small></div><button data-open-claim="${escapeHtml(update.claimId)}" aria-label="Open claim">Open</button></article>`);
   const queue = notifications.slice(0, 6).map((item) => `<article class="assistant-notice"><span class="assistant-notice-icon">${icon.bell}</span><div><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.detail)}</p></div><button data-nav="notifications" aria-label="Open notification">View</button></article>`);
   return `<div class="assistant-content">${updates.join("")}${queue.join("")}${!updates.length && !queue.length ? '<div class="assistant-empty">You are all caught up.</div>' : ""}</div>`;
+}
+
+function assistantAiView() {
+  return `<div class="assistant-ai"><p>Operations guidance for staff. Verify policy wording and review all decisions.</p><div class="chat-transcript" aria-live="polite">${state.assistantHistory.map((item) => `<div class="chat-message ${item.role === "user" ? "mine" : "theirs"}"><small>${item.role === "user" ? "You" : "Assistant"}</small><p>${escapeHtml(item.content)}</p></div>`).join("") || '<div class="assistant-empty">Ask a question about a workflow or supplied information.</div>'}</div><form class="assistant-ai-form"><input name="message" maxlength="4000" placeholder="Ask the staff assistant?" required ${state.assistantBusy ? "disabled" : ""}/><button class="primary" type="submit" ${state.assistantBusy ? "disabled" : ""}>${state.assistantBusy ? "Working?" : "Send"}</button></form></div>`;
 }
 
 function assistantChatView() {
@@ -431,7 +469,7 @@ function claimsView() {
     <div class="claim-facts"><div><small>Loss date</small><strong>${fmtDate(selected.lossDate)}</strong></div><div><small>Reported</small><strong>${fmtDate(selected.reported)}</strong></div><div><small>Reserve</small><strong>${fmtKES(selected.reserve)}</strong></div><div><small>Paid to date</small><strong>${fmtKES(selected.paid)}</strong></div><div><small>Outstanding</small><strong>${fmtKES(Math.max(0, selected.reserve - selected.paid))}</strong></div></div>
     <p class="claim-description">${selected.description || "No incident details recorded."}</p>
     <form class="claim-update-form" data-update-claim="${selected.id}"><label>Status<select name="status">${statuses.map((status) => `<option ${selected.status === status ? "selected" : ""}>${status}</option>`).join("")}</select></label><label>Priority<select name="priority">${["Normal","High","Urgent"].map((priority) => `<option ${selected.priority === priority ? "selected" : ""}>${priority}</option>`).join("")}</select></label><label>Adjuster<input name="adjuster" value="${selected.adjuster || ""}" placeholder="Assign owner" /></label><label>Assessment vendor<input name="vendor" value="${selected.vendor || ""}" placeholder="Repairer, hospital or assessor" /></label><label>Reserve (KES)<input name="reserve" type="number" min="0" value="${selected.reserve}" /></label><label>Payment (KES)<input name="payment" type="number" min="0" placeholder="0" /></label><label class="wide">Add note<input name="note" placeholder="Assessment update, decision rationale or next action" /></label><button class="primary" type="submit">Save case update</button></form>
-    <div class="claim-lower"><div><h3>Evidence checklist</h3><div class="doc-list">${["Claim form", "Incident / police report", "Photos or medical records", "Repair estimate / invoices"].map((doc) => `<label><input type="checkbox" data-claim-doc="${selected.id}|${doc}" ${selected.documents.includes(doc) ? "checked" : ""} />${doc}</label>`).join("")}</div></div><div><h3>Activity history</h3><div class="claim-history">${selected.history.slice().reverse().map((entry) => `<p><i></i>${entry}</p>`).join("")}</div></div></div>
+    <div class="claim-lower"><div><h3>Evidence checklist</h3><div class="doc-list">${["Claim form", "Incident / police report", "Photos or medical records", "Repair estimate / invoices"].map((doc) => `<label><input type="checkbox" data-claim-doc="${selected.id}|${doc}" ${selected.evidence?.includes(doc) ? "checked" : ""} />${doc}</label>`).join("")}</div><label class="upload-documents">Attach evidence<input type="file" data-claim-upload="${selected.id}" accept="application/pdf,image/jpeg,image/png,image/webp" /></label>${(selected.documents||[]).map((doc)=>`<a class="document-link" href="${escapeHtml(doc.downloadUrl)}">${escapeHtml(doc.fileName)} &middot; Download</a>`).join("")}</div><div><h3>Activity history</h3><div class="claim-history">${selected.history.slice().reverse().map((entry) => `<p><i></i>${entry}</p>`).join("")}</div></div></div>
   </article>` : '<article class="panel empty">Select a claim to review its details.</article>'}</div></section>`;
 }
 function leadRow(lead) {
@@ -493,17 +531,18 @@ function commissionsView() {
     fmtKES(row.expected),
     fmtKES(row.paid),
     `<b class="${row.status === "Overdue" ? "danger" : row.status === "Paid" ? "ok" : "warn"}">${row.status}</b>`,
-    row.status === "Paid" ? "" : `<button data-paid="${row.id}">Mark paid</button>`,
+    row.status === "Paid" || !state.session.isAdmin ? "" : `<button data-paid="${row.id}">Mark paid</button>`,
   ]))}</section>`;
 }
 
 function notificationActions(item) {
-  const client = state.clients.find((record) => record.id === item.clientId);
+  const claim = state.claims.find((record) => record.id === item.claimId);
+  const client = state.clients.find((record) => record.id === (item.clientId || claim?.clientId));
   return client ? clientContactActions(client) : "";
 }
 
 function notificationsView(notifications) {
-  const rows = notifications.map((item) => `<article class="notification-card ${item.urgency}"><div><small>${item.type.replaceAll("_", " ")}</small><strong>${item.title}</strong><p>${item.detail}</p><span>Parties: ${item.relevantParties.join(", ")}</span>${notificationActions(item)}</div><button data-notification="${item.id}">${state.sentNotifications[item.id] ? "Sent" : "Mark sent"}</button></article>`).join("");
+  const rows = notifications.map((item) => { const reviewed=state.reviewedNotifications?.includes(item.id); return `<article class="notification-card ${item.urgency} ${reviewed ? "reviewed" : ""}"><div><small>${item.type.replaceAll("_", " ")}</small><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.detail)}</p><span>Parties: ${(item.relevantParties||[]).map(escapeHtml).join(", ")}</span>${notificationActions(item)}</div><button data-notification="${escapeHtml(item.id)}" ${reviewed ? "disabled" : ""}>${reviewed ? "Reviewed" : "Mark reviewed"}</button></article>`; }).join("");
   return `<section class="notification-grid"><article class="panel notification-summary"><div class="panel-title">Automatic Notification Rules</div><div class="rule-list"><span>Policy expiry alerts for overdue policies</span><span>Renewal reminders from today through 30 days</span><span>Referral follow-up prompts for active referred leads</span><span>Commission follow-up for overdue provider payments</span></div></article><article class="panel"><div class="panel-title">Notification Queue</div>${rows || '<div class="empty">No notifications require action.</div>'}</article></section>`;
 }
 function tasksView() {
@@ -515,13 +554,14 @@ function taskList(tasks) {
 }
 
 function reportsView(metrics) {
-  const employeeRows = buildEmployeeReports(seedEmployees, state.leads, state.ledger);
+  const employeeRows = state.employeeReports.length ? state.employeeReports : buildEmployeeReports(seedEmployees.filter((item) => item.id === state.session.profileId), state.leads, state.ledger);
   return `<section class="reports-layout"><div class="stats-grid report-cards">${statCards(metrics)}<button class="stat-card teal" data-nav="notifications"><small>Alerts</small><strong>${buildNotificationQueue({ clients: state.clients, leads: state.leads, ledger: state.ledger }).length}</strong><span>Automatic notifications</span></button></div><article class="panel report-panel"><div class="panel-title">Per Employee Performance</div>${table(["Employee", "Role", "Assigned Leads", "Won", "Pipeline", "Commission Due", "Target"], employeeRows.map((row) => [`<strong>${row.name}</strong>`, row.role, row.assignedLeads, row.wonPolicies, fmtKES(row.pipelineValue), fmtKES(row.commissionDue), `<div class="progress"><span style="width:${row.targetProgress}%"></span></div><small>${row.targetProgress}%</small>`]))}</article><article class="panel report-panel"><div class="panel-title">Insurance Agent Tool Summary</div><div class="summary-grid"><div><strong>${state.clients.length}</strong><span>Clients managed</span></div><div><strong>${insurers.length}</strong><span>Insurance providers</span></div><div><strong>${metrics.policyCount}</strong><span>Policies tracked</span></div><div><strong>${fmtKES(metrics.premiumAtRisk)}</strong><span>Premium at risk</span></div></div></article></section>`;
 }
 
 function settingsView() {
   const row = (key, label) => `<label><input type="checkbox" data-setting="${key}" ${state.settings[key] ? "checked" : ""} /> ${label}</label>`;
-  return `<section class="settings-page"><article class="panel settings-grid">${row("whatsappCapture", "WhatsApp lead capture")}${row("smsReminders", "SMS renewal reminders")}${row("commissionTracking", "Commission tracking")}${row("quoteSummaries", "Auto-send quote summaries")}</article><article class="panel provider-panel"><div class="panel-title">Insurance Providers Supported</div><div class="provider-grid">${insurers.map((provider) => `<div><strong>${provider.name}</strong><span>Motor ${(provider.motor * 100).toFixed(1)}%</span><span>Medical ${(provider.medical * 100).toFixed(1)}%</span><span>Life ${(provider.life * 100).toFixed(1)}%</span></div>`).join("")}</div></article></section>`;
+  const accounts = state.session.isAdmin ? `<article class="panel"><div class="panel-title">Team profiles</div><form class="agent-form"><label>Name<input name="name" required maxlength="120" /></label><label>Role<input name="role" value="Insurance agent" maxlength="80" /></label><label>Specialty<input name="specialty" maxlength="120" /></label><label>Phone<input name="phone" maxlength="40" /></label><label>Email<input name="email" type="email" maxlength="254" /></label><button class="primary" type="submit">Add agent profile</button></form><form class="client-form"><label>Customer name<input name="name" required maxlength="120" /></label><label>Phone<input name="phone" maxlength="40" /></label><label>Assigned agent<select name="agentId">${state.agents.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("")}</select></label><label>Policy type<input name="policyType" placeholder="Optional" /></label><label>Insurer<input name="insurer" placeholder="Optional" /></label><label>Sum insured<input name="sumInsured" type="number" min="0" value="0" /></label><label>Premium<input name="premium" type="number" min="0" value="0" /></label><label>Inception<input name="inception" type="date" /></label><label>Renewal date<input name="nextRenewal" type="date" /></label><button class="primary" type="submit">Add customer</button></form><form class="policy-form"><label>Customer<select name="customerId">${state.clients.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("")}</select></label><label>Policy type<input name="type" required /></label><label>Insurer<input name="insurer" required /></label><label>Sum insured<input name="sumInsured" type="number" min="0" value="0" /></label><label>Premium<input name="premium" type="number" min="0" value="0" /></label><label>Inception<input name="inception" type="date" required /></label><label>Renewal date<input name="nextRenewal" type="date" required /></label><button class="primary" type="submit">Add policy</button></form><div class="panel-title">Workspace accounts</div><form class="account-form"><label>Account type<select name="role" data-account-role><option value="agent">Agent</option><option value="customer">Customer</option></select></label><label>Profile<select name="profileId" data-account-profile>${state.agents.map((item) => `<option value="${escapeHtml(item.id)}" data-profile-role="agent">Agent &middot; ${escapeHtml(item.name)}</option>`).join("")}${state.clients.map((item) => `<option value="${escapeHtml(item.id)}" data-profile-role="customer" hidden>Customer &middot; ${escapeHtml(item.name)}</option>`).join("")}</select></label><label>Email<input name="email" type="email" required maxlength="254" /></label><label>Temporary password<input name="password" type="password" required minlength="12" autocomplete="new-password" /></label><button class="primary" type="submit">Create account</button></form><div class="account-list">${state.provisionedUsers.map((user) => `<div><span><strong>${escapeHtml(user.email)}</strong><small>${escapeHtml(user.role)} &middot; ${escapeHtml(user.profileId)}</small></span><form class="user-reset-form" data-user-reset="${escapeHtml(user.id)}"><input name="password" type="password" minlength="12" required placeholder="New temporary password" autocomplete="new-password"/><button type="submit">Reset password</button></form><button data-user-active="${escapeHtml(user.id)}" data-active="${Boolean(user.active)}">${user.active ? "Disable" : "Enable"}</button></div>`).join("")}</div></article>` : "";
+  return `<section class="settings-page"><article class="panel settings-grid">${row("whatsappCapture", "WhatsApp lead capture")}${row("smsReminders", "SMS renewal reminders")}${row("commissionTracking", "Commission tracking")}${row("quoteSummaries", "Auto-send quote summaries")}</article>${accounts}<article class="panel provider-panel"><div class="panel-title">Insurance Providers Supported</div><a class="project-updates-download" href="/Project%20Updates.pdf" download="Project Updates.pdf">Download Project Updates</a><div class="provider-grid">${insurers.map((provider) => `<div><strong>${provider.name}</strong><span>Motor ${(provider.motor * 100).toFixed(1)}%</span><span>Medical ${(provider.medical * 100).toFixed(1)}%</span><span>Life ${(provider.life * 100).toFixed(1)}%</span></div>`).join("")}</div><div class="provider-connections">${(state.integrations||[]).map((item) => `<div><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(item.status)}</span></div>`).join("")}</div>${state.session.isAdmin?`<div class="panel-title">Claims integration delivery queue</div><div class="account-list">${(state.integrationOutbox||[]).map(item=>`<div><span><strong>${escapeHtml(item.provider)} &middot; ${escapeHtml(item.eventType)}</strong><small>${item.deliveredAt?"Delivered":`Attempts: ${item.attempts} &middot; ${escapeHtml(item.lastError||"Waiting")}`}</small></span>${!item.deliveredAt?`<button data-outbox-retry="${escapeHtml(item.id)}">Retry</button>`:""}</div>`).join("")||'<p class="empty">No provider deliveries queued.</p>'}</div>`:""}</article></section>`;
 }
 
 function table(headers, rows) {
@@ -538,51 +578,44 @@ async function parseLeadUploadFile(file) {
   return sheetApi.utils.sheet_to_json(firstSheet, { defval: "" });
 }
 function bindEvents() {
-  document.querySelectorAll("[data-login-open]").forEach((el) => el.addEventListener("click", () => { state.loginOpen = true; render(); }));
-  document.querySelectorAll("[data-logout]").forEach((el) => el.addEventListener("click", () => { state.session.authenticated = false; state.active = "dashboard"; state.loginOpen = false; state.profileOpen = false; state.notice = "You have been signed out."; render(); }));
+  document.querySelector(".login-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(event.currentTarget));
+    const button = event.currentTarget.querySelector("button[type=submit]"); button.disabled = true;
+    try {
+      const user = await signIn(data.email, data.password);
+      state.assistantHistory=[]; state.assistantBusy=false;
+      state.session = { ...user, role: user.role === "customer" ? "user" : "agent", authenticated: true };
+      await refreshWorkspace(); state.active = "dashboard"; state.loginOpen = false; state.notice = "Signed in to the workspace.";
+      connectLiveEvents(); render();
+    } catch (error) { state.notice = error.message; render(); }
+  });
+  document.querySelectorAll("[data-logout]").forEach((el) => el.addEventListener("click", async () => {
+    try { await signOut(); liveEvents?.close(); liveEvents = null; setCsrfToken(""); state.assistantHistory=[]; state.assistantBusy=false; state.session.authenticated = false; state.active = "dashboard"; state.notice = "Signed out."; render(); }
+    catch (error) { state.notice = error.message; render(); }
+  }));
   document.querySelectorAll("[data-login-close]").forEach((el) => el.addEventListener("click", () => { state.loginOpen = false; render(); }));
-  document.querySelector("[data-login-role]")?.addEventListener("change", (event) => {
-    document.querySelector("[data-agent-choice]")?.toggleAttribute("hidden", event.target.value !== "agent");
-    document.querySelector("[data-user-choice]")?.toggleAttribute("hidden", event.target.value !== "user");
-  });
-  document.querySelector(".login-modal")?.addEventListener("submit", (event) => {
-    event.preventDefault(); const data = Object.fromEntries(new FormData(event.currentTarget));
-    state.session = data.role === "user" ? { role: "user", profileId: data.userId, authenticated: true } : { role: "agent", profileId: data.agentId, authenticated: true };
-    state.active = "dashboard"; state.loginOpen = false; state.profileOpen = false; state.notice = `Signed in to the ${data.role === "user" ? "customer" : "agent"} demo workspace.`;
-    globalThis.history?.replaceState({ view: "dashboard" }, "", routeUrl("dashboard")); render();
-  });
   document.querySelectorAll("[data-assistant-toggle]").forEach((el) => el.addEventListener("click", () => { state.assistantOpen = !state.assistantOpen; render(); }));
   document.querySelectorAll("[data-assistant-open-tab]").forEach((el) => el.addEventListener("click", () => { state.assistantOpen = true; state.assistantTab = el.dataset.assistantOpenTab; render(); }));
   document.querySelectorAll("[data-assistant-tab]").forEach((el) => el.addEventListener("click", () => { state.assistantTab = el.dataset.assistantTab; render(); }));
-  document.querySelectorAll("[data-chat-user]").forEach((el) => el.addEventListener("change", () => { state.selectedChatUserId = el.value; render(); }));
-  document.querySelectorAll("[data-chat-agent], [data-assigned-agent]").forEach((el) => el.addEventListener("change", () => {
-    const user = state.userProfiles.find((item) => item.id === currentUser().id);
-    if (user) user.agentId = el.value;
-    state.notice = `Your agent is now ${state.agents.find((item) => item.id === el.value)?.name || "updated"}.`; render();
-  }));
+  document.querySelectorAll("[data-chat-user]").forEach((el) => el.addEventListener("change", async () => { state.selectedChatUserId = el.value; try { state.chatMessages=(await apiRequest(`/api/chat/messages?customerId=${encodeURIComponent(el.value)}`)).messages; render(); } catch(error) { state.notice=error.message; render(); } }));
+  document.querySelectorAll("[data-chat-agent], [data-assigned-agent]").forEach((el) => el.addEventListener("change", async () => { try { await apiRequest("/api/me/agent",{method:"PATCH",body:{agentId:el.value}}); await refreshWorkspace(); state.notice=`Your agent is now ${state.agents.find((item)=>item.id===el.value)?.name||"updated"}.`; } catch(error) { state.notice=error.message; } render(); }));
+  document.querySelector(".assistant-ai-form")?.addEventListener("submit", async (event) => { event.preventDefault(); const input=new FormData(event.currentTarget).get("message"); const message=String(input||"").trim(); if(!message)return; state.assistantHistory.push({role:"user",content:message}); state.assistantBusy=true; render(); try { const result=await apiRequest("/api/assistant",{method:"POST",body:{message,history:state.assistantHistory.slice(-13,-1)}}); state.assistantHistory.push({role:"assistant",content:result.reply}); } catch(error) { state.assistantHistory.push({role:"assistant",content:error.message}); } finally { state.assistantBusy=false; render(); } });
   document.querySelector(".assistant-chat-form")?.addEventListener("submit", (event) => {
     event.preventDefault(); const data = Object.fromEntries(new FormData(event.currentTarget));
-    const user = state.session.role === "user" ? currentUser() : state.userProfiles.find((item) => item.id === state.selectedChatUserId) || state.userProfiles[0];
-    const sender = state.session.role === "user" ? user.name : currentAgent().name;
-    state.chatMessages.push({ id: `msg-${Date.now()}`, userId: user.id, senderRole: state.session.role, senderName: sender, text: data.message.trim(), time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) });
-    state.notice = "Message added to this demo conversation."; render();
+    const user = state.session.role === "user" ? currentUser() : state.clients.find((item) => item.id === state.selectedChatUserId);
+    if (user) saveBackendAction("/api/chat/messages",{customerId:user.id,message:data.message},"Message sent.");
   });
   document.querySelector(".user-claim-form")?.addEventListener("submit", (event) => {
-    event.preventDefault(); const data = Object.fromEntries(new FormData(event.currentTarget)); const user = currentUser(); const client = state.clients.find((item) => item.id === user.id) || state.clients[0];
-    const policy = client.policies.find((item) => item.id === data.policyId); if (!policy) return;
-    const id = `CL-${new Date().getFullYear()}-${String(Date.now()).slice(-5)}`; const today = new Date().toISOString().slice(0, 10);
-    const claim = { id, clientId: client.id, policyId: policy.id, type: data.type.trim(), lossDate: data.lossDate, reported: today, location: data.location.trim(), description: data.description.trim(), status: "New", priority: "Normal", adjuster: "", vendor: "", reserve: 0, paid: 0, documents: [], history: [`Customer claim notice submitted · ${new Date().toLocaleDateString()}`] };
-    state.claims.unshift(claim); state.claimUpdates.push({ id: `update-${id}`, claimId: id, userId: client.id, clientName: client.name, title: `New claim notice from ${client.name}`, detail: `${claim.type} · ${claim.location || "Location not provided"}`, createdAt: new Date().toLocaleString(), read: false });
-    state.notice = `Claim notice ${id} submitted to ${state.agents.find((item) => item.id === user.agentId)?.name || "your agent"}.`; state.assistantOpen = true; state.assistantTab = "notifications"; render();
+    event.preventDefault(); const data = Object.fromEntries(new FormData(event.currentTarget));
+    saveBackendAction("/api/claims",{policyId:data.policyId,type:data.type,lossDate:data.lossDate,location:data.location,description:data.description},"Claim notice submitted.");
   });
   document.querySelectorAll("[data-open-claim]").forEach((el) => el.addEventListener("click", () => {
     const update = state.claimUpdates.find((item) => item.claimId === el.dataset.openClaim); if (update) update.read = true;
     state.selectedClaimId = el.dataset.openClaim; state.active = "claims"; state.assistantOpen = false; render();
   }));
-  document.querySelectorAll("[data-select-agent]").forEach((el) => el.addEventListener("click", () => {
-    state.session = { role: "agent", profileId: el.dataset.selectAgent, authenticated: true }; state.active = "dashboard"; state.notice = `Active profile: ${currentAgent().name}.`;
-    globalThis.history?.replaceState({ view: "dashboard" }, "", routeUrl("dashboard")); render();
-  }));
+  document.querySelectorAll("[data-select-agent]").forEach((el) => el.addEventListener("click", async () => { try { const user=await switchAgent(el.dataset.selectAgent); state.session={...user,role:"agent",authenticated:true}; await refreshWorkspace(); state.active="dashboard"; state.notice=`Active profile: ${currentAgent().name}.`; globalThis.history?.replaceState({view:"dashboard"},"",routeUrl("dashboard")); render(); } catch(error) { state.notice=error.message; render(); } }));
+  document.querySelector("[data-return-admin]")?.addEventListener("click",async()=>{try{const result=await apiRequest("/api/auth/return-admin",{method:"POST",body:{}});setCsrfToken(result.user.csrfToken);state.session={...result.user,role:"agent",authenticated:true};await refreshWorkspace();state.active="dashboard";state.notice="Administrator workspace restored.";render();}catch(error){state.notice=error.message;render();}});
   document.querySelectorAll("[data-install-app]").forEach((el) => el.addEventListener("click", async () => {
     if (globalThis.deferredInstallPrompt) {
       globalThis.deferredInstallPrompt.prompt(); await globalThis.deferredInstallPrompt.userChoice; globalThis.deferredInstallPrompt = null;
@@ -596,81 +629,74 @@ function bindEvents() {
   document.querySelectorAll("[data-claim]").forEach((el) => el.addEventListener("click", () => { state.selectedClaimId = el.dataset.claim; render(); }));
   document.querySelectorAll("[data-claim-filter]").forEach((el) => el.addEventListener("click", () => { state.claimFilter = el.dataset.claimFilter; render(); }));
   document.querySelector(".claim-search")?.addEventListener("input", (event) => { const pos = event.target.selectionStart; state.claimQuery = event.target.value; render(); const input = document.querySelector(".claim-search"); input?.focus(); input?.setSelectionRange(pos, pos); });
+  document.querySelectorAll("[data-claim-upload]").forEach((el)=>el.addEventListener("change",async()=>{const file=el.files?.[0];if(!file)return;if(file.size>10*1024*1024){state.notice="Choose a file up to 10 MB.";render();return;}try{const dataBase64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]);reader.onerror=()=>reject(new Error("File could not be read."));reader.readAsDataURL(file);});await apiRequest(`/api/claims/${encodeURIComponent(el.dataset.claimUpload)}/documents`,{method:"POST",body:{fileName:file.name,mimeType:file.type,dataBase64}});await refreshWorkspace();state.notice="Claim evidence uploaded.";}catch(error){state.notice=error.message;}render();}));
   document.querySelectorAll("[data-claim-doc]").forEach((el) => el.addEventListener("change", () => {
-    const [claimId, ...nameParts] = el.dataset.claimDoc.split("|"); const name = nameParts.join("|"); const claim = state.claims.find((item) => item.id === claimId); if (!claim) return;
-    claim.documents = el.checked ? [...new Set([...claim.documents, name])] : claim.documents.filter((doc) => doc !== name);
-    claim.history.push(`${name} ${el.checked ? "received" : "removed"} · ${new Date().toLocaleDateString()}`); state.notice = `Evidence checklist updated: ${name}.`; render();
-  }));
-  document.querySelector(".fnol-form")?.addEventListener("submit", (event) => {
-    event.preventDefault(); const data = Object.fromEntries(new FormData(event.currentTarget)); const [clientId, policyId] = data.policy.split("|");
-    const claim = { id: `CL-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`, clientId, policyId, type: data.type.trim(), lossDate: data.lossDate, reported: new Date().toISOString().slice(0,10), location: data.location.trim(), description: data.description.trim(), status: "New", priority: "Normal", adjuster: "", vendor: "", reserve: 0, paid: 0, documents: [], history: [`FNOL received · ${new Date().toLocaleDateString()}`] };
-    state.claims.unshift(claim); state.selectedClaimId = claim.id; state.claimFilter = "All"; state.notice = `Claim ${claim.id} registered and added to the triage queue.`; render();
-  });
-  document.querySelector(".claim-update-form")?.addEventListener("submit", (event) => {
-    event.preventDefault(); const form = event.currentTarget; const data = Object.fromEntries(new FormData(form)); const claim = state.claims.find((item) => item.id === form.dataset.updateClaim); if (!claim) return;
-    const previousStatus = claim.status; claim.status = data.status; claim.priority = data.priority; claim.adjuster = data.adjuster.trim(); claim.vendor = data.vendor.trim(); claim.reserve = Math.max(0, Number(data.reserve) || 0);
-    const payment = Math.max(0, Number(data.payment) || 0); if (payment) claim.paid += payment;
-    const timestamp = new Date().toLocaleDateString(); if (previousStatus !== claim.status) claim.history.push(`Status changed: ${previousStatus} → ${claim.status} · ${timestamp}`);
-    if (payment) claim.history.push(`Payment recorded: ${fmtKES(payment)} · ${timestamp}`); if (data.note.trim()) claim.history.push(`${data.note.trim()} · ${timestamp}`);
-    if (previousStatus !== claim.status || payment || data.note.trim()) {
-      const client = state.clients.find((item) => item.id === claim.clientId);
-      const detail = previousStatus !== claim.status ? `Claim status is now ${claim.status}.` : payment ? `A payment of ${fmtKES(payment)} was recorded.` : data.note.trim();
-      state.claimUpdates.push({ id: `update-${claim.id}-${Date.now()}`, claimId: claim.id, userId: claim.clientId, clientName: client?.name || "Customer", title: `Update on claim ${claim.id}`, detail, createdAt: new Date().toLocaleString(), read: false });
-    }
-    state.notice = "Claim file updated with an activity record."; render();
-  });
-  document.querySelectorAll("[data-history]").forEach((el) => el.addEventListener("click", () => { stepRoute(el.dataset.history === "next" ? 1 : -1); }));
-  document.querySelector("[data-profile-toggle]")?.addEventListener("click", () => { if (state.session.role === "user") state.loginOpen = true; else state.profileOpen = !state.profileOpen; render(); });
-  document.querySelectorAll("[data-move]").forEach((el) => el.addEventListener("click", () => { state.leads = moveLeadStage(state.leads, el.dataset.move, Number(el.dataset.dir)); state.notice = "Lead moved."; render(); }));
+    const [claimId,...parts]=el.dataset.claimDoc.split("|");
+    saveBackendAction(`/api/claims/${encodeURIComponent(claimId)}/evidence`,{name:parts.join("|"),received:el.checked},"Evidence checklist updated.","PATCH");
+  }));  document.querySelector(".fnol-form")?.addEventListener("submit", (event) => {
+    event.preventDefault();const data=Object.fromEntries(new FormData(event.currentTarget));const [customerId,policyId]=data.policy.split("|");
+    saveBackendAction("/api/claims",{customerId,policyId,type:data.type,lossDate:data.lossDate,location:data.location,description:data.description},"Claim registered in the triage queue.");
+  });  document.querySelector(".claim-update-form")?.addEventListener("submit", (event) => {
+    event.preventDefault();const form=event.currentTarget,data=Object.fromEntries(new FormData(form));
+    saveBackendAction(`/api/claims/${encodeURIComponent(form.dataset.updateClaim)}`,{status:data.status,priority:data.priority,adjuster:data.adjuster,vendor:data.vendor,reserve:Number(data.reserve),payment:Number(data.payment)||0,note:data.note},"Claim file updated.","PATCH");
+  });  document.querySelectorAll("[data-history]").forEach((el) => el.addEventListener("click", () => { stepRoute(el.dataset.history === "next" ? 1 : -1); }));
+  document.querySelector("[data-profile-toggle]")?.addEventListener("click", () => { state.profileOpen = !state.profileOpen; render(); });
+  document.querySelectorAll("[data-move]").forEach((el) => el.addEventListener("click", () => saveBackendAction(`/api/leads/${encodeURIComponent(el.dataset.move)}`,{direction:Number(el.dataset.dir)},"Lead moved.","PATCH")));
   document.querySelectorAll("[data-renewal-filter]").forEach((el) => el.addEventListener("click", () => { state.renewalFilter = el.dataset.renewalFilter; render(); }));
-  document.querySelectorAll("[data-reminder]").forEach((el) => el.addEventListener("click", () => { const [policyId, channel] = el.dataset.reminder.split(":"); state.reminders = markReminderSent(state.reminders, policyId, channel); state.notice = `${channel.toUpperCase()} reminder queued.`; render(); }));
-  document.querySelectorAll("[data-paid]").forEach((el) => el.addEventListener("click", () => { state.ledger = markCommissionPaid(state.ledger, el.dataset.paid); state.notice = "Commission marked paid."; render(); }));
-  document.querySelectorAll("[data-task]").forEach((el) => el.addEventListener("change", () => { state.tasks = toggleTask(state.tasks, el.dataset.task, el.checked); state.notice = el.checked ? "Task completed." : "Task reopened."; render(); }));
+  document.querySelectorAll("[data-reminder]").forEach((el) => el.addEventListener("click", async () => { const [policyId, channel]=el.dataset.reminder.split(":"); try { const result=await apiRequest("/api/reminders",{method:"POST",body:{policyId,channel}}); state.notice=`${channel.toUpperCase()} delivery ${result.delivery.status} via ${result.delivery.provider}.`; } catch(error) { state.notice=error.message; } render(); }));
+  document.querySelectorAll("[data-paid]").forEach((el) => el.addEventListener("click", () => saveBackendAction(`/api/commissions/${encodeURIComponent(el.dataset.paid)}/pay`,{},"Commission marked paid.")));
+  document.querySelectorAll("[data-task]").forEach((el) => el.addEventListener("change", () => saveBackendAction(`/api/tasks/${encodeURIComponent(el.dataset.task)}`,{done:el.checked},el.checked?"Task completed.":"Task reopened.","PATCH")));
   document.querySelectorAll("[data-client]").forEach((el) => el.addEventListener("click", () => { state.selectedClientId = el.dataset.client; state.notice = "Client profile opened."; render(); }));
   document.querySelector(".search")?.addEventListener("input", (event) => { state.clientQuery = event.target.value; render(); });
-  document.querySelectorAll("[data-setting]").forEach((el) => el.addEventListener("change", () => { state.settings = updateSetting(state.settings, el.dataset.setting, el.checked); state.notice = "Settings updated."; render(); }));
-  document.querySelectorAll("[data-notification]").forEach((el) => el.addEventListener("click", () => { state.sentNotifications = { ...state.sentNotifications, [el.dataset.notification]: true }; state.notice = "Notification marked sent."; render(); }));
+  document.querySelectorAll("[data-setting]").forEach((el) => el.addEventListener("change", () => saveBackendAction("/api/settings",{[el.dataset.setting]:el.checked},"Settings updated.","PATCH")));
+  document.querySelectorAll("[data-notification]").forEach((el) => el.addEventListener("click", async () => { try { await apiRequest("/api/notifications/review",{method:"POST",body:{sourceId:el.dataset.notification}}); state.reviewedNotifications=[...new Set([...(state.reviewedNotifications||[]),el.dataset.notification])]; state.notice="Notification marked reviewed."; } catch(error) { state.notice=error.message; } render(); }));
   document.querySelectorAll("[data-contact]").forEach((el) => el.addEventListener("click", () => { const [channel] = el.dataset.contact.split(":"); state.notice = `${channel === "sms" ? "SMS" : "WhatsApp"} composer opened.`; }));
   document.querySelector(".lead-form")?.addEventListener("submit", (event) => {
     event.preventDefault();
     const data = Object.fromEntries(new FormData(event.currentTarget));
-    if (data.name.trim()) { state.leads = addLead(state.leads, data); state.notice = "Lead added to pipeline."; }
-    render();
+    saveBackendAction("/api/leads",data,"Lead added to the pipeline.");
   });
   document.querySelector(".lead-upload")?.addEventListener("change", async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
     try {
       const rows = await parseLeadUploadFile(file);
-      const result = importLeadRows(state.leads, rows);
+      const result = await apiRequest("/api/leads/import",{method:"POST",body:{rows}});
       state.leads = result.leads;
       state.uploadSummary = `${file.name}: ${result.added} imported, ${result.skipped} skipped.`;
-      state.notice = result.added ? "Uploaded leads added to pipeline." : "No new leads found in upload.";
+      state.notice = result.added ? "Uploaded leads added to the pipeline." : "No new leads found in upload.";
     } catch (error) {
       state.uploadSummary = error.message;
       state.notice = "Lead upload could not be processed.";
     }
     render();
   });
+  document.querySelector("[data-account-role]")?.addEventListener("change",(event)=>{const role=event.target.value,select=document.querySelector("[data-account-profile]");for(const option of select.options)option.hidden=option.dataset.profileRole!==role;select.value=[...select.options].find(option=>!option.hidden)?.value||"";});
+  document.querySelector(".agent-form")?.addEventListener("submit",async(event)=>{event.preventDefault();const data=Object.fromEntries(new FormData(event.currentTarget));try{await apiRequest("/api/agents",{method:"POST",body:data});await refreshWorkspace();state.notice="Agent profile added.";}catch(error){state.notice=error.message;}render();});
+  document.querySelector(".client-form")?.addEventListener("submit",async(event)=>{event.preventDefault();const data=Object.fromEntries(new FormData(event.currentTarget));try{const policy=data.policyType||data.insurer?{type:data.policyType,insurer:data.insurer,sumInsured:Number(data.sumInsured)||0,premium:Number(data.premium)||0,inception:data.inception,nextRenewal:data.nextRenewal}:null;await apiRequest("/api/clients",{method:"POST",body:{name:data.name,phone:data.phone,agentId:data.agentId,policy}});await refreshWorkspace();state.notice="Customer profile added.";}catch(error){state.notice=error.message;}render();});
+  document.querySelector(".policy-form")?.addEventListener("submit",async(event)=>{event.preventDefault();const data=Object.fromEntries(new FormData(event.currentTarget));try{const {customerId,...policy}=data;await apiRequest(`/api/clients/${encodeURIComponent(customerId)}/policies`,{method:"POST",body:{...policy,sumInsured:Number(policy.sumInsured)||0,premium:Number(policy.premium)||0}});await refreshWorkspace();state.notice="Policy added to the customer profile.";}catch(error){state.notice=error.message;}render();});
+  document.querySelector(".account-form")?.addEventListener("submit", async (event) => { event.preventDefault(); const data=Object.fromEntries(new FormData(event.currentTarget)); try { await apiRequest("/api/admin/users",{method:"POST",body:data}); await refreshWorkspace(); state.notice="Workspace account created."; } catch(error) { state.notice=error.message; } render(); });
+  document.querySelectorAll("[data-outbox-retry]").forEach((el)=>el.addEventListener("click",async()=>{try{await apiRequest(`/api/integrations/outbox/${encodeURIComponent(el.dataset.outboxRetry)}/retry`,{method:"POST",body:{}});await refreshWorkspace();state.notice="Integration delivery queued for retry.";}catch(error){state.notice=error.message;}render();}));
+  document.querySelectorAll("[data-user-active]").forEach((el)=>el.addEventListener("click",async()=>{try{await apiRequest(`/api/admin/users/${encodeURIComponent(el.dataset.userActive)}`,{method:"PATCH",body:{active:el.dataset.active!=="true"}});await refreshWorkspace();state.notice="Account access updated.";}catch(error){state.notice=error.message;}render();}));
+  document.querySelectorAll(".user-reset-form").forEach((form)=>form.addEventListener("submit",async(event)=>{event.preventDefault();const password=new FormData(form).get("password");try{await apiRequest(`/api/admin/users/${encodeURIComponent(form.dataset.userReset)}/reset-password`,{method:"POST",body:{password}});state.notice="Password reset. Share the temporary password through a secure channel.";}catch(error){state.notice=error.message;}render();}));
   document.querySelector(".profile-editor")?.addEventListener("submit", (event) => {
     event.preventDefault();
     const data = Object.fromEntries(new FormData(event.currentTarget));
-    const updated = { ...currentAgent(), name: data.name.trim() || currentAgent().name, role: data.role };
-    state.agents = state.agents.map((agent) => agent.id === state.session.profileId ? updated : agent);
-    state.agentProfile = updated;
-    state.profileOpen = false;
-    state.notice = "Profile updated.";
-    render();
+    apiRequest("/api/profile",{method:"PATCH",body:{name:data.name.trim()||currentAgent().name,role:data.role}})
+      .then(refreshWorkspace).then(()=>{state.profileOpen=false;state.notice="Profile updated.";render();})
+      .catch(error=>{state.notice=error.message;render();});
   });
+  document.querySelector(".security-editor")?.addEventListener("submit",async(event)=>{event.preventDefault();const data=Object.fromEntries(new FormData(event.currentTarget));try{const result=await apiRequest("/api/auth/password",{method:"POST",body:data});setCsrfToken(result.user.csrfToken);state.notice="Account password changed.";}catch(error){state.notice=error.message;}render();});
   document.querySelector(".quote-form")?.addEventListener("submit", (event) => {
     event.preventDefault();
     const data = Object.fromEntries(new FormData(event.currentTarget));
     state.quoteType = data.type;
     state.quoteSum = Number(data.sum);
-    state.quoteResults = compareQuotes(state.quoteType, state.quoteSum); state.notice = "Quote comparison refreshed.";
-    render();
+    apiRequest("/api/quotes/compare",{method:"POST",body:{type:state.quoteType,sumInsured:state.quoteSum}})
+      .then(result=>{state.quoteResults=result.quotes;state.notice="Quote comparison refreshed.";render();})
+      .catch(error=>{state.notice=error.message;render();});
   });
 }
 
 render();
-
+void initializeBackend();

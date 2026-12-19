@@ -1,9 +1,10 @@
-const CACHE_NAME = "bizyako-shell-v1";
+const CACHE_NAME = "bizyako-shell-v2";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./src/styles.css",
   "./src/app.mjs",
+  "./src/api.mjs",
   "./src/insuranceCore.mjs",
   "./manifest.webmanifest",
   "./app-icon.svg",
@@ -17,14 +18,15 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))));
+  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key.startsWith("bizyako-shell-") && key !== CACHE_NAME).map((key) => caches.delete(key)))));
   self.clients.claim();
 });
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET" || new URL(event.request.url).origin !== self.location.origin) return;
-  event.respondWith(caches.match(event.request).then((cached) => cached || fetch(event.request).then((response) => {
-    if (response.ok) caches.open(CACHE_NAME).then((cache) => cache.put(event.request, response.clone()));
-    return response;
-  })));
+  const url = new URL(event.request.url);
+  if (url.pathname.startsWith("/api/") || url.pathname.endsWith(".pdf")) return;
+  const shell = APP_SHELL.map((path) => new URL(path, self.location.href).pathname);
+  if (!shell.includes(url.pathname)) return;
+  event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
 });

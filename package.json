@@ -1,11 +1,13 @@
 {
   "name": "bizyako-insurance-agent-os",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
+  "engines": { "node": ">=24.0.0" },
   "scripts": {
-    "test": "node --test",
-    "dev": "python -m http.server 5173 --bind 127.0.0.1"
+    "start": "node --env-file-if-exists=.env server/server.mjs",
+    "dev": "node --env-file-if-exists=.env --watch server/server.mjs",
+    "setup-admin": "node --env-file-if-exists=.env scripts/create-admin.mjs",
+    "test": "node --test"
   }
 }
-

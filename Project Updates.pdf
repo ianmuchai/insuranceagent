@@ -1,0 +1,391 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R] /Count 4 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 2679 >>
+stream
+BT
+/F1 10 Tf
+55 790 Td
+14 TL
+T*
+/F1 14 Tf
+0 -3 Td
+(BIZYAKO INSURANCE WORKSPACE  -  PROJECT CHANGES) Tj
+T*
+/F1 10 Tf
+T*
+T*
+T*
+(Overview) Tj
+T*
+T*
+T*
+(Responsive insurance operations workspace for staff and policyholders. The application now) Tj
+T*
+(includes a same-origin Node.js backend, persistent SQLite records, authenticated sessions,) Tj
+T*
+(role-scoped APIs, server-backed customer messaging, claim evidence storage, notification and) Tj
+T*
+(delivery records, an AI assistant integration point, and configurable claims-system) Tj
+T*
+(connectors.) Tj
+T*
+T*
+T*
+(Technology stack) Tj
+T*
+T*
+T*
+(- Frontend: HTML, CSS, vanilla JavaScript, and native ES modules.) Tj
+T*
+(- Backend: Node.js 24 HTTP server using built-in `node:http`, `node:crypto`, and) Tj
+T*
+(  `node:sqlite` modules.) Tj
+T*
+(- Database: SQLite with WAL mode, foreign keys, busy timeout, and a persistent `/data`) Tj
+T*
+(  volume in the Docker deployment.) Tj
+T*
+(- Authentication: scrypt password hashes, opaque server-side sessions,) Tj
+T*
+(  HttpOnly/Secure/SameSite cookies, CSRF tokens, account lockout, role checks, and) Tj
+T*
+(  administrator audit events.) Tj
+T*
+(- Realtime: same-origin Server-Sent Events for claim and chat changes.) Tj
+T*
+(- File storage: private local claim-document storage with MIME allowlist, file-signature) Tj
+T*
+(  checks, 10 MB upload limit, SHA-256 records, and authenticated download routes.) Tj
+T*
+(- Customer delivery: optional Twilio SMS/WhatsApp and Resend email integrations.) Tj
+T*
+(- AI: optional server-side OpenAI Responses API client. No API key is sent to the) Tj
+T*
+(  browser. Requests use `store: false`; the assistant is limited to staff workflow) Tj
+T*
+(  guidance and requires human review.) Tj
+T*
+(- Deployment: Docker and Docker Compose with persistent SQLite and upload storage.) Tj
+T*
+(  Node.js 24 or later is required.) Tj
+T*
+(- PWA: Web App Manifest, application icons, and a service worker shell cache.) Tj
+T*
+T*
+T*
+(Frontend modules) Tj
+T*
+T*
+T*
+(- `src/app.mjs`: single-page application, login gate, customer and staff views, API) Tj
+T*
+(  hydration, live updates, profile and account forms, chat, assistant, notifications,) Tj
+T*
+(  evidence uploads, and application navigation.) Tj
+T*
+(- `src/api.mjs`: same-origin fetch wrapper, CSRF token handling, sign-in/out, session) Tj
+T*
+(  restoration, and administrator agent-view controls.) Tj
+T*
+(- `src/insuranceCore.mjs`: insurance domain calculations, dashboard metrics, renewals,) Tj
+T*
+(  quote estimates, commission calculations, lead parsing/import, notification queue) Tj
+T*
+(  construction, Kenyan phone links, and seeded development data.) Tj
+T*
+ET
+BT /F1 8 Tf 500 28 Td (Page 1 of 4) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 2936 >>
+stream
+BT
+/F1 10 Tf
+55 790 Td
+14 TL
+(- `src/styles.css`: responsive visual system and page, form, card, mobile, and assistant) Tj
+T*
+(  styles.) Tj
+T*
+T*
+T*
+(Backend modules) Tj
+T*
+T*
+T*
+(- `server/server.mjs`: HTTP server, secure static-file allowlist, API dispatch,) Tj
+T*
+(  CSP/security headers, server lifecycle, session cleanup, and integration outbox) Tj
+T*
+(  worker.) Tj
+T*
+(- `server/api.mjs`: authentication, claims, policies, customers, agents, leads, tasks,) Tj
+T*
+(  commissions, reports, settings, notifications, document upload/download, messaging,) Tj
+T*
+(  integrations, reminders, AI, and administrator account routes.) Tj
+T*
+(- `server/api-common.mjs`: validation, role and CSRF checks, origin checks, audit and) Tj
+T*
+(  notification helpers, row shaping, and live-event subscriptions.) Tj
+T*
+(- `server/auth.mjs`: password hashing and verification, database-backed sessions, CSRF) Tj
+T*
+(  tokens, cookie management, and session expiry.) Tj
+T*
+(- `server/database.mjs`: SQLite schema, indexes, organization setup, development) Tj
+T*
+(  fixtures, and account creation.) Tj
+T*
+(- `server/integrations.mjs`: provider catalog, generic bearer-token claims outbox, HMAC) Tj
+T*
+(  webhook verification, and provider status.) Tj
+T*
+(- `server/delivery.mjs`: optional Twilio and Resend delivery adapters.) Tj
+T*
+(- `scripts/create-admin.mjs`: first administrator bootstrap flow.) Tj
+T*
+T*
+T*
+(Functional backend areas) Tj
+T*
+T*
+T*
+(- Staff and customer accounts with administrator provisioning, account disable/enable) Tj
+T*
+(  controls, password-change endpoint, secure sign-in/out, failed-login lockout, and) Tj
+T*
+(  role-aware data access.) Tj
+T*
+(- Administrator agent-view mode with audit events and a return-to-admin action.) Tj
+T*
+(- Persistent customer and policy records, customer agent assignment, leads, claim) Tj
+T*
+(  notices, claim lifecycle updates, claim history, tasks, commission records, and) Tj
+T*
+(  application settings.) Tj
+T*
+(- Claim evidence uploads for PDF, JPEG, PNG, and WebP with private downloads restricted) Tj
+T*
+(  to the assigned customer, their account, or an authorized staff account.) Tj
+T*
+(- Database-backed chat threads, notifications, notification review state, delivery) Tj
+T*
+(  history, claim updates, and same-origin live event refresh.) Tj
+T*
+(- Optional SMS, WhatsApp, and email delivery. External credentials are only read from) Tj
+T*
+(  backend environment variables.) Tj
+T*
+(- Optional OpenAI Responses API assistant for staff. The assistant does not determine) Tj
+T*
+(  liability, coverage, medical matters, fraud, legal outcomes, or claim payments.) Tj
+T*
+(- SQLite-backed integration outbox with retries and HMAC-verified webhook endpoint) Tj
+T*
+(  support.) Tj
+T*
+(- Development uses sample records. Production mode creates a clean workspace and does) Tj
+T*
+(  not insert demo customer, lead, claim, or task records.) Tj
+T*
+T*
+T*
+ET
+BT /F1 8 Tf 500 28 Td (Page 2 of 4) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 9 0 R >>
+endobj
+9 0 obj
+<< /Length 2800 >>
+stream
+BT
+/F1 10 Tf
+55 790 Td
+14 TL
+(Claims platform references and integration boundary) Tj
+T*
+T*
+T*
+(Guidewire ClaimCenter/InsuranceSuite, Duck Creek Claims/Suite, Sapiens ClaimsPro, ServiceNow) Tj
+T*
+(Financial Services Operations, Snapsheet, Mitchell International, ClaimVantage, TriZetto,) Tj
+T*
+(and Origami Risk are listed as configurable integration targets. Gartner Peer Insights is a) Tj
+T*
+(product reference only. Provider status, outbound delivery, webhook verification, retries,) Tj
+T*
+(and secrets are handled by the integration layer.) Tj
+T*
+T*
+(The connectors use a generic bearer-token HTTP adapter and a configurable endpoint path.) Tj
+T*
+(Vendor-specific production integration still requires each customer's API contract,) Tj
+T*
+(authentication method, tenant URL, data mapping, webhook signature rules, and credentials.) Tj
+T*
+(No vendor credentials or contracts are included in the repository. Quote comparison) Tj
+T*
+(continues to use the application's estimate data and is not a live insurer rating) Tj
+T*
+(integration.) Tj
+T*
+T*
+T*
+(Local setup and production deployment) Tj
+T*
+T*
+T*
+(1. Install Node.js 24 or later.) Tj
+T*
+(2. Copy .env.example to .env and configure the organization, database, upload directory, and) Tj
+T*
+(public application origin.) Tj
+T*
+(3. Run npm run setup-admin to create the first administrator account.) Tj
+T*
+(4. Run npm start to serve both the frontend and API on port 3000.) Tj
+T*
+(5. For Docker, create .env, then run docker compose up --build -d. The named bizyako-data) Tj
+T*
+(volume stores SQLite and claim documents.) Tj
+T*
+(6. Set provider credentials only for enabled integrations. Keep secrets in the hosting) Tj
+T*
+(provider's encrypted environment configuration.) Tj
+T*
+T*
+(A production deployment requires a persistent-volume Node host. Static-only hosting does not) Tj
+T*
+(run the SQLite backend. SQLite is configured for a single application instance; horizontal) Tj
+T*
+(multi-instance deployment requires a shared production database and object storage. Back up) Tj
+T*
+(/data/bizyako.sqlite and /data/uploads together.) Tj
+T*
+T*
+T*
+(API groups) Tj
+T*
+T*
+T*
+(- `/api/auth/*`: session status, sign-in, sign-out, password change, administrator) Tj
+T*
+(  agent-view mode.) Tj
+T*
+(- `/api/workspace`, `/api/events`: role-scoped workspace hydration and Server-Sent) Tj
+T*
+(  Events.) Tj
+T*
+(- `/api/clients`, `/api/agents`, `/api/policies`, `/api/leads`, `/api/claims`: core) Tj
+T*
+(  insurance records and workflows.) Tj
+T*
+(- `/api/chat/messages`, `/api/notifications/*`, `/api/reminders`,) Tj
+T*
+(  `/api/communications/send`: messaging and delivery.) Tj
+T*
+(- `/api/tasks`, `/api/commissions`, `/api/renewals`, `/api/quotes/compare`,) Tj
+T*
+(  `/api/reports/summary`: operational tools.) Tj
+T*
+ET
+BT /F1 8 Tf 500 28 Td (Page 3 of 4) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 11 0 R >>
+endobj
+11 0 obj
+<< /Length 1590 >>
+stream
+BT
+/F1 10 Tf
+55 790 Td
+14 TL
+(- `/api/admin/users`, `/api/settings`, `/api/integrations`: administrator controls.) Tj
+T*
+(- `/api/claims/:id/documents`: authenticated evidence upload and download.) Tj
+T*
+(- `/api/assistant`: optional staff-only OpenAI Responses endpoint.) Tj
+T*
+(- `/api/integrations/:provider/webhook`: HMAC-authenticated provider event receiver.) Tj
+T*
+T*
+T*
+(Change history) Tj
+T*
+T*
+T*
+(- Added dashboard, claim intake and tracking, client/policy views, lead pipeline,) Tj
+T*
+(  renewals, quotes, commission tracking, notifications, reports, tasks, settings, and) Tj
+T*
+(  staff/customer portal screens.) Tj
+T*
+(- Refined typography, card spacing, sidebar, navigation controls, notification/date) Tj
+T*
+(  treatment, pipeline visualization, and mobile layouts.) Tj
+T*
+(- Added PACIS-inspired blue styling, refreshed assistant icon, collapsible floating) Tj
+T*
+(  panel, and PWA installation support.) Tj
+T*
+(- Added authenticated Node.js APIs, SQLite persistence, account administration, role-) Tj
+T*
+(  scoped access, audit and claim history, CSRF checks, session lockout, and live event) Tj
+T*
+(  delivery.) Tj
+T*
+(- Replaced browser-only claims, chat, notifications, profile, lead, task, commission,) Tj
+T*
+(  and settings writes with backend operations.) Tj
+T*
+(- Added secure claim file upload/download, customer agent assignment, SMS/email delivery) Tj
+T*
+(  adapters, OpenAI Responses API integration, configurable claims-system outbox and) Tj
+T*
+(  signed webhook support, and Docker deployment configuration.) Tj
+T*
+ET
+BT /F1 8 Tf 500 28 Td (Page 4 of 4) Tj ET
+endstream
+endobj
+xref
+0 12
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000140 00000 n 
+0000000237 00000 n 
+0000000363 00000 n 
+0000003094 00000 n 
+0000003220 00000 n 
+0000006208 00000 n 
+0000006334 00000 n 
+0000009186 00000 n 
+0000009314 00000 n 
+trailer
+<< /Size 12 /Root 1 0 R >>
+startxref
+10957
+%%EOF

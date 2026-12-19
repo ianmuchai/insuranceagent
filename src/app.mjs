@@ -22,7 +22,6 @@ import {
   seedEmployees,
   seedLeads,
   toggleTask,
-  updateAgentProfile,
   updateSetting,
 } from "./insuranceCore.mjs";
 
@@ -62,6 +61,20 @@ const state = {
   },
   notice: "All systems ready.",
   uploadSummary: "CSV, XLS, and XLSX lead uploads are ready.",
+  session: { role: "agent", profileId: "a1" },
+  loginOpen: false,
+  installAvailable: false,
+  assistantOpen: false,
+  assistantTab: "notifications",
+  agents: [
+    { id: "a1", name: "Peter Agent", role: "Admin", specialty: "Motor & SME", phone: "+254 700 000 101", email: "peter@bizyako.example", available: true },
+    { id: "a2", name: "Mary Wambui", role: "Claims handler", specialty: "Medical & life claims", phone: "+254 700 000 102", email: "mary@bizyako.example", available: true },
+    { id: "a3", name: "Brian Otieno", role: "Insurance agent", specialty: "Motor claims & renewals", phone: "+254 700 000 103", email: "brian@bizyako.example", available: false },
+  ],
+  userProfiles: seedClients.map((client, index) => ({ id: client.id, name: client.name, phone: client.phone, agentId: ["a1", "a2", "a3"][index % 3] })),
+  selectedChatUserId: seedClients[0].id,
+  chatMessages: [],
+  claimUpdates: [],
 };
 
 const WORKSPACE_STORAGE_KEY = "bizyako-workspace-v1";
@@ -69,6 +82,7 @@ const persistentStateKeys = [
   "clients", "leads", "ledger", "reminders", "sentNotifications", "renewalFilter",
   "quoteType", "quoteSum", "clientQuery", "selectedClientId", "claims", "selectedClaimId",
   "claimQuery", "claimFilter", "agentProfile", "tasks", "settings", "uploadSummary",
+  "session", "agents", "userProfiles", "selectedChatUserId", "chatMessages", "claimUpdates",
 ];
 
 function restoreWorkspace() {
@@ -127,6 +141,14 @@ if (globalThis.addEventListener) {
     state.active = routeFromUrl(globalThis.location.href);
     render();
   });
+  globalThis.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    globalThis.deferredInstallPrompt = event;
+  });
+}
+
+if (globalThis.navigator?.serviceWorker && globalThis.location?.protocol !== "file:") {
+  globalThis.navigator.serviceWorker.register("./sw.js").catch(() => {});
 }
 const navItems = [
   ["dashboard", "Dashboard", "home"],
@@ -141,18 +163,48 @@ const navItems = [
   ["tasks", "Tasks", "tasks"],
   ["reports", "Reports", "reports"],
   ["settings", "Settings", "settings"],
+  ["agents", "Agent Profiles", "users"],
+  ["portal", "My Insurance", "clients"],
 ];
 
 function stepRoute(direction) {
-  const index = navItems.findIndex(([id]) => id === state.active);
-  const nextIndex = (index + direction + navItems.length) % navItems.length;
-  navigateTo(navItems[nextIndex][0]);
+  const routes = visibleNavigation();
+  const index = routes.findIndex(([id]) => id === state.active);
+  const nextIndex = (index + direction + routes.length) % routes.length;
+  navigateTo(routes[nextIndex][0]);
 }
 
 function profileEditor() {
-  return `<form class="profile-editor"><label>Name<input name="name" value="${state.agentProfile.name}" /></label><label>Role<select name="role"><option value="Admin" ${state.agentProfile.role === "Admin" ? "selected" : ""}>Admin</option><option value="User" ${state.agentProfile.role === "User" ? "selected" : ""}>User</option></select></label><button class="primary alt" type="submit">Save profile</button></form>`;
+  return `<form class="profile-editor"><label>Display name<input name="name" value="${escapeHtml(currentAgent().name)}" required /></label><label>Role<select name="role"><option value="Admin" ${currentAgent().role === "Admin" ? "selected" : ""}>Admin</option><option value="Claims handler" ${currentAgent().role === "Claims handler" ? "selected" : ""}>Claims handler</option><option value="Insurance agent" ${currentAgent().role === "Insurance agent" ? "selected" : ""}>Insurance agent</option></select></label><button class="primary alt profile-save" type="submit">Save changes</button></form>`;
+}
+
+function escapeHtml(value = "") {
+  return String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+}
+
+function currentAgent() { return state.agents.find((agent) => agent.id === state.session.profileId) || state.agents[0]; }
+function currentUser() { return state.userProfiles.find((user) => user.id === state.session.profileId) || state.userProfiles[0]; }
+function currentProfile() { return state.session.role === "user" ? currentUser() : currentAgent(); }
+function visibleNavigation() {
+  return state.session.role === "user"
+    ? navItems.filter(([id]) => ["dashboard", "portal"].includes(id))
+    : navItems.filter(([id]) => id !== "portal");
+}
+
+function loginModal() {
+  return `<div class="modal-backdrop"><form class="login-modal"><button class="modal-close" type="button" data-login-close aria-label="Close">×</button><div class="login-mark">${icon.home}</div><p class="eyebrow">BIZYAKO WORKSPACE</p><h2>Sign in to continue</h2><p>Choose a demo profile to open the agent or customer view.</p><label>Sign in as<select name="role" data-login-role><option value="agent">Insurance agent</option><option value="user">Customer</option></select></label><label data-agent-choice>Agent profile<select name="agentId">${state.agents.map((agent) => `<option value="${agent.id}">${agent.name} · ${agent.role}</option>`).join("")}</select></label><label data-user-choice hidden>Customer profile<select name="userId">${state.userProfiles.map((user) => `<option value="${user.id}">${user.name} · Customer</option>`).join("")}</select></label><button class="primary login-submit" type="submit">Sign in</button><small>Demo sign-in only. Secure accounts need a connected authentication service.</small></form></div>`;
+}
+
+function floatingAssistant(notifications) {
+  if (!state.assistantOpen) return `<button class="assistant-launcher" data-assistant-toggle aria-label="Open assistant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-4 2v-6.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8 11h8M8 14h5"/></svg><span>Help</span></button>`;
+  const count = state.session.role === "agent"
+    ? notifications.length + state.claimUpdates.filter((update) => !update.read).length
+    : state.claimUpdates.filter((update) => update.userId === currentUser().id).length;
+  return `<aside class="assistant-panel"><header><div><span class="assistant-status"></span><strong>BizYako Assistant</strong><small>${state.session.role === "agent" ? "Agent workspace" : "Customer support"}</small></div><button data-assistant-toggle aria-label="Close assistant">×</button></header><div class="assistant-tabs"><button class="${state.assistantTab === "notifications" ? "selected" : ""}" data-assistant-tab="notifications">Notifications${count ? `<b>${count}</b>` : ""}</button><button class="${state.assistantTab === "chat" ? "selected" : ""}" data-assistant-tab="chat">Chat</button></div>${state.assistantTab === "chat" ? assistantChatView() : assistantNotificationsView(notifications)}</aside>`;
 }
 const icon = {
+  chat: '<svg viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-4 2v-6.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8 10h8M8 13h5"/></svg>',
+  mobile: '<svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg>',
   follow: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   policy: '<svg viewBox="0 0 24 24"><path d="M7 3h10l3 4v14H4V3h3z"/><path d="m8 14 2.5 2.5L16 11"/></svg>',
   claims: '<svg viewBox="0 0 24 24"><path d="M7 3h10l3 4v14H4V3h3z"/><path d="M8 12h8M8 16h5M15 3v5h5"/></svg>',
@@ -170,27 +222,31 @@ const icon = {
 };
 
 function render() {
+  if (state.session.role === "user" && !["dashboard", "portal"].includes(state.active)) state.active = "dashboard";
+  if (state.session.role === "agent" && state.active === "portal") state.active = "dashboard";
   persistWorkspace();
   const metrics = buildDashboardMetrics(state.clients, state.leads, state.ledger);
   const notifications = buildNotificationQueue({ clients: state.clients, leads: state.leads, ledger: state.ledger });
+  const profile = currentProfile();
+  const nav = visibleNavigation();
   document.querySelector("#app").innerHTML = `
-    <div class="app-shell">
+    <div class="app-shell role-${state.session.role}">
       <aside class="sidebar">
         <div class="brand"><span>Biz<span>Yako</span></span></div>
-        <nav>${navItems.map(([id, label, key]) => `
+        <nav>${nav.map(([id, label, key]) => `
           <button class="nav-item nav-${id} ${state.active === id ? "active" : ""}" data-nav="${id}">
             ${icon[key]}<span>${label}</span>
           </button>`).join("")}</nav>
-        <button class="agent-card" data-profile-toggle><div class="avatar">${state.agentProfile.name.charAt(0).toUpperCase()}</div><div><strong>${state.agentProfile.name}</strong><small>${state.agentProfile.role} - Edit profile</small></div></button>
-        ${state.profileOpen ? profileEditor() : ""}
+        <button class="agent-card" data-profile-toggle><div class="avatar">${escapeHtml(profile.name.charAt(0).toUpperCase())}</div><div><strong>${escapeHtml(profile.name)}</strong><small>${escapeHtml(state.session.role === "agent" ? profile.role : "Customer account")} · Edit profile</small></div></button>
+        ${state.profileOpen && state.session.role === "agent" ? profileEditor() : ""}
       </aside>
       <main class="main">
         <header class="topbar">
-          <div><h1>${state.active === "dashboard" ? "Welcome back, Peter!" : titleFor(state.active)}</h1><p>${subtitleFor(state.active)}</p></div>
-          <div class="top-actions">${state.active === "dashboard" ? "" : `<div class="route-controls" aria-label="Page navigation"><button class="arrow-btn back-btn" data-history="back" aria-label="Go to previous section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Back</span></button><button class="arrow-btn next-btn" data-history="next" aria-label="Go to next section"><span>Next</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>`}<button class="date-btn" data-nav="reports" aria-label="Reporting period, 6 September to 6 October 2026"><span class="header-action-icon">${icon.calendar}</span><strong>6 Sep – 6 Oct 2026</strong><svg class="action-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button><button class="bell" data-nav="notifications" aria-label="Open notifications, ${notifications.filter((item) => !state.sentNotifications[item.id]).length} pending"><span class="header-action-icon">${icon.bell}</span><span class="notification-count">${notifications.filter((item) => !state.sentNotifications[item.id]).length}</span></button></div>
+          <div><h1>${state.active === "dashboard" ? `Welcome back, ${escapeHtml(profile.name.split(" ")[0])}` : titleFor(state.active)}</h1><p>${subtitleFor(state.active)}</p></div>
+          <div class="top-actions"><button class="install-app-button" data-install-app>${icon.mobile}<span>Get the app</span></button><button class="login-button" data-login-open>Log in</button>${state.session.role === "agent" && state.active !== "dashboard" ? `<div class="route-controls" aria-label="Page navigation"><button class="arrow-btn back-btn" data-history="back" aria-label="Go to previous section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Back</span></button><button class="arrow-btn next-btn" data-history="next" aria-label="Go to next section"><span>Next</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>` : ""}<button class="date-btn" data-nav="reports" aria-label="Reporting period, 6 September to 6 October 2026"><span class="header-action-icon">${icon.calendar}</span><strong>6 Sep – 6 Oct 2026</strong><svg class="action-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button><button class="bell" data-assistant-open-tab="notifications" aria-label="Open notifications"><span class="header-action-icon">${icon.bell}</span><span class="notification-count">${state.session.role === "agent" ? notifications.length + state.claimUpdates.filter((update) => !update.read).length : state.claimUpdates.filter((update) => update.userId === currentUser().id).length}</span></button></div>
         </header>
         <div class="notice" role="status">${state.notice}</div>
-        ${state.active === "dashboard" ? dashboard(metrics) : ""}
+        ${state.active === "dashboard" ? (state.session.role === "agent" ? dashboard(metrics) : userDashboard()) : ""}
         ${state.active === "claims" ? claimsView() : ""}
         ${state.active === "leads" ? leadsView() : ""}
         ${state.active === "pipeline" ? pipelineView() : ""}
@@ -202,13 +258,15 @@ function render() {
         ${state.active === "tasks" ? tasksView() : ""}
         ${state.active === "reports" ? reportsView(metrics) : ""}
         ${state.active === "settings" ? settingsView() : ""}
+        ${state.active === "agents" ? agentsView() : ""}
+        ${state.active === "portal" ? userPortalView() : ""}
       </main>
-    </div>`;
+    </div>${state.loginOpen ? loginModal() : ""}${floatingAssistant(notifications)}`;
   bindEvents();
 }
 
 function titleFor(id) {
-  return { claims: "Claims desk", leads: "Leads", pipeline: "Pipeline", renewals: "Renewals", clients: "Clients", quotes: "Quote Comparison", commissions: "Commissions", notifications: "Notifications", tasks: "Tasks", reports: "Reports", settings: "Settings" }[id];
+  return { claims: "Claims desk", leads: "Leads", pipeline: "Pipeline", renewals: "Renewals", clients: "Clients", quotes: "Quote Comparison", commissions: "Commissions", notifications: "Notifications", tasks: "Tasks", reports: "Reports", settings: "Settings", agents: "Agent profiles", portal: "My insurance" }[id];
 }
 
 function subtitleFor(id) {
@@ -225,6 +283,8 @@ function subtitleFor(id) {
     reports: "Per-employee production, pipeline, commission, and renewal workload.",
     notifications: "Automatic reminders for expiry, referrals, renewals, and overdue commission.",
     settings: "Workspace preferences for the agent desk.",
+    agents: "Meet the team and choose an agent profile for this demo workspace.",
+    portal: "Your policies, claim notices, agent chat, and claim updates in one place.",
   }[id];
 }
 
@@ -272,8 +332,44 @@ function dashboard(metrics) {
         <div class="panel-title">Tasks for Today <button data-nav="tasks">View all</button></div>
         ${taskList(state.tasks.slice(0, 3))}
       </article>
-      <article class="panel ai-panel"><div class="spark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 2 1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8L12 2Z"/><path d="m19 15 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z"/></svg></div><strong>AI Assistant</strong><p>You have ${state.leads.filter((lead) => lead.stage === "New").length} new leads, ${metrics.renewals} upcoming renewals, and ${buildNotificationQueue({ clients: state.clients, leads: state.leads, ledger: state.ledger }).length} automatic alerts.</p><button data-nav="notifications">View Notifications</button></article>
     </section>`;
+}
+
+function userDashboard() {
+  const person = state.clients.find((client) => client.id === currentUser().id) || state.clients[0];
+  const agent = state.agents.find((item) => item.id === currentUser().agentId) || state.agents[0];
+  const claims = state.claims.filter((claim) => claim.clientId === person.id);
+  return `<section class="portal-welcome"><div><span class="eyebrow">YOUR INSURANCE SPACE</span><h2>Welcome, ${person.name.split(" ")[0]}</h2><p>View your cover, report a claim, or contact your assigned agent.</p></div><button class="primary" data-nav="portal">Open my insurance</button></section><section class="stats-grid portal-stats"><article class="stat-card"><small>Active policies</small><strong>${person.policies.length}</strong><span>Cover in your account</span></article><article class="stat-card"><small>Claims in progress</small><strong>${claims.filter((claim) => claim.status !== "Closed").length}</strong><span>Track claim updates</span></article><article class="stat-card"><small>Your agent</small><strong class="agent-stat-name">${agent.name}</strong><span>${agent.specialty}</span></article></section><section class="dashboard-grid"><article class="panel"><div class="panel-title">My policies</div>${table(["Cover", "Provider", "Renewal"], person.policies.map((policy) => [policy.type, policy.insurer, fmtDate(policy.nextRenewal)]))}</article><article class="panel"><div class="panel-title">Assigned agent</div><div class="agent-summary"><div class="avatar">${agent.name.charAt(0)}</div><div><strong>${agent.name}</strong><span>${agent.specialty}</span><span>${agent.available ? "Available" : "Away"}</span></div><button class="secondary-button" data-assistant-open-tab="chat">Chat with agent</button></div></article></section>`;
+}
+
+function agentsView() {
+  return `<section class="agent-directory-intro"><div><span class="eyebrow">TEAM DIRECTORY</span><h2>Agent profiles</h2><p>Choose the active agent profile for this local demo workspace.</p></div></section><section class="agent-directory">${state.agents.map((agent) => `<article class="panel agent-profile-card ${state.session.profileId === agent.id ? "current" : ""}"><div class="agent-profile-top"><div class="avatar">${agent.name.charAt(0)}</div><span class="availability ${agent.available ? "available" : "away"}">${agent.available ? "Available" : "Away"}</span></div><h3>${agent.name}</h3><p>${agent.role}</p><small>${agent.specialty}</small><div class="agent-contact"><span>${agent.email}</span><span>${agent.phone}</span></div><button class="secondary-button" data-select-agent="${agent.id}">${state.session.profileId === agent.id ? "Current profile" : "Use this profile"}</button></article>`).join("")}</section>`;
+}
+
+function userPortalView() {
+  const user = currentUser();
+  const client = state.clients.find((item) => item.id === user.id) || state.clients[0];
+  const agent = state.agents.find((item) => item.id === user.agentId) || state.agents[0];
+  const claims = state.claims.filter((claim) => claim.clientId === client.id);
+  const updates = state.claimUpdates.filter((update) => update.userId === user.id);
+  return `<section class="portal-welcome"><div><span class="eyebrow">CUSTOMER PORTAL</span><h2>Your cover and claims</h2><p>Submit a claim notice and contact ${agent.name}, your assigned agent.</p></div><button class="secondary-button" data-assistant-open-tab="chat">${icon.chat}<span>Chat with agent</span></button></section><section class="portal-layout"><div class="portal-main"><article class="panel"><div class="panel-title">Report a claim</div><form class="user-claim-form"><label>Policy<select name="policyId" required>${client.policies.map((policy) => `<option value="${policy.id}">${policy.type} · ${policy.insurer}</option>`).join("")}</select></label><label>What happened?<input name="type" required placeholder="e.g. Motor accident" /></label><label>Date of incident<input name="lossDate" type="date" required /></label><label>Location<input name="location" placeholder="Town or facility" /></label><label class="wide">Details<textarea name="description" rows="3" placeholder="Tell your agent what happened and how to reach you."></textarea></label><button class="primary" type="submit">Submit claim notice</button></form></article><article class="panel"><div class="panel-title">My claims</div>${claims.length ? claims.map((claim) => `<div class="portal-claim-row"><div><strong>${claim.id} · ${escapeHtml(claim.type)}</strong><span>${fmtDate(claim.lossDate)} · ${escapeHtml(claim.location || "Location not provided")}</span></div><b class="claim-status">${escapeHtml(claim.status)}</b></div>`).join("") : '<div class="empty">No claims have been submitted yet.</div>'}</article></div><aside class="portal-side"><article class="panel"><div class="panel-title">Your assigned agent</div><div class="agent-summary"><div class="avatar">${escapeHtml(agent.name.charAt(0))}</div><div><strong>${escapeHtml(agent.name)}</strong><span>${escapeHtml(agent.specialty)}</span><span>${escapeHtml(agent.email)}</span></div></div><label class="attach-agent">Attach an agent<select data-assigned-agent>${state.agents.map((item) => `<option value="${escapeHtml(item.id)}" ${item.id === agent.id ? "selected" : ""}>${escapeHtml(item.name)} · ${escapeHtml(item.role)}</option>`).join("")}</select></label><button class="primary chat-agent-button" data-assistant-open-tab="chat">Open chat</button></article><article class="panel"><div class="panel-title">Claim notifications</div>${updates.map((update) => `<div class="portal-update"><strong>${escapeHtml(update.title)}</strong><span>${escapeHtml(update.detail)}</span><small>${escapeHtml(update.createdAt)}</small></div>`).join("") || '<div class="empty">Claim updates from your agent will appear here.</div>'}</article></aside></section>`;
+}
+
+function assistantNotificationsView(notifications) {
+  if (state.session.role === "user") {
+    const updates = state.claimUpdates.filter((update) => update.userId === currentUser().id).slice().reverse();
+    return `<div class="assistant-content">${updates.map((update) => `<article class="assistant-notice"><span class="assistant-notice-icon">${icon.claims}</span><div><strong>${escapeHtml(update.title)}</strong><p>${escapeHtml(update.detail)}</p><small>${escapeHtml(update.createdAt)}</small></div></article>`).join("") || '<div class="assistant-empty">No claim notifications yet. Updates from your agent will show here.</div>'}</div>`;
+  }
+  const updates = state.claimUpdates.slice().reverse().map((update) => `<article class="assistant-notice"><span class="assistant-notice-icon">${icon.claims}</span><div><strong>${escapeHtml(update.title)}</strong><p>${escapeHtml(update.detail)}</p><small>${escapeHtml(update.createdAt)} · ${escapeHtml(update.clientName)}</small></div><button data-open-claim="${escapeHtml(update.claimId)}" aria-label="Open claim">Open</button></article>`);
+  const queue = notifications.slice(0, 6).map((item) => `<article class="assistant-notice"><span class="assistant-notice-icon">${icon.bell}</span><div><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.detail)}</p></div><button data-nav="notifications" aria-label="Open notification">View</button></article>`);
+  return `<div class="assistant-content">${updates.join("")}${queue.join("")}${!updates.length && !queue.length ? '<div class="assistant-empty">You are all caught up.</div>' : ""}</div>`;
+}
+
+function assistantChatView() {
+  const user = state.session.role === "user" ? currentUser() : state.userProfiles.find((item) => item.id === state.selectedChatUserId) || state.userProfiles[0];
+  const agent = state.agents.find((item) => item.id === user.agentId) || state.agents[0];
+  const messages = state.chatMessages.filter((message) => message.userId === user.id);
+  return `<div class="assistant-chat">${state.session.role === "agent" ? `<label class="chat-contact-select">Customer<select data-chat-user>${state.userProfiles.map((item) => `<option value="${escapeHtml(item.id)}" ${item.id === user.id ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("")}</select></label>` : `<div class="chat-assigned-agent"><div class="avatar">${escapeHtml(agent.name.charAt(0))}</div><span>Chat with <strong>${escapeHtml(agent.name)}</strong></span></div><label class="chat-contact-select">Attach an agent<select data-chat-agent>${state.agents.map((item) => `<option value="${escapeHtml(item.id)}" ${item.id === agent.id ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("")}</select></label>`}<div class="chat-transcript" aria-live="polite">${messages.map((message) => `<div class="chat-message ${message.senderRole === state.session.role ? "mine" : "theirs"}"><small>${escapeHtml(message.senderName)} · ${escapeHtml(message.time)}</small><p>${escapeHtml(message.text)}</p></div>`).join("") || '<div class="assistant-empty">Start a conversation with your assigned agent.</div>'}</div><form class="assistant-chat-form"><label class="sr-only" for="assistant-message">Message</label><input id="assistant-message" name="message" placeholder="Write a message…" required maxlength="1000" /><button class="primary" type="submit" aria-label="Send message">${icon.quote}</button></form></div>`;
 }
 
 function renewalCards(rows) {
@@ -440,6 +536,59 @@ async function parseLeadUploadFile(file) {
   return sheetApi.utils.sheet_to_json(firstSheet, { defval: "" });
 }
 function bindEvents() {
+  document.querySelectorAll("[data-login-open]").forEach((el) => el.addEventListener("click", () => { state.loginOpen = true; render(); }));
+  document.querySelectorAll("[data-login-close]").forEach((el) => el.addEventListener("click", () => { state.loginOpen = false; render(); }));
+  document.querySelector("[data-login-role]")?.addEventListener("change", (event) => {
+    document.querySelector("[data-agent-choice]")?.toggleAttribute("hidden", event.target.value !== "agent");
+    document.querySelector("[data-user-choice]")?.toggleAttribute("hidden", event.target.value !== "user");
+  });
+  document.querySelector(".login-modal")?.addEventListener("submit", (event) => {
+    event.preventDefault(); const data = Object.fromEntries(new FormData(event.currentTarget));
+    state.session = data.role === "user" ? { role: "user", profileId: data.userId } : { role: "agent", profileId: data.agentId };
+    state.active = "dashboard"; state.loginOpen = false; state.profileOpen = false; state.notice = `Signed in to the ${data.role === "user" ? "customer" : "agent"} demo workspace.`;
+    globalThis.history?.replaceState({ view: "dashboard" }, "", routeUrl("dashboard")); render();
+  });
+  document.querySelectorAll("[data-assistant-toggle]").forEach((el) => el.addEventListener("click", () => { state.assistantOpen = !state.assistantOpen; render(); }));
+  document.querySelectorAll("[data-assistant-open-tab]").forEach((el) => el.addEventListener("click", () => { state.assistantOpen = true; state.assistantTab = el.dataset.assistantOpenTab; render(); }));
+  document.querySelectorAll("[data-assistant-tab]").forEach((el) => el.addEventListener("click", () => { state.assistantTab = el.dataset.assistantTab; render(); }));
+  document.querySelectorAll("[data-chat-user]").forEach((el) => el.addEventListener("change", () => { state.selectedChatUserId = el.value; render(); }));
+  document.querySelectorAll("[data-chat-agent], [data-assigned-agent]").forEach((el) => el.addEventListener("change", () => {
+    const user = state.userProfiles.find((item) => item.id === currentUser().id);
+    if (user) user.agentId = el.value;
+    state.notice = `Your agent is now ${state.agents.find((item) => item.id === el.value)?.name || "updated"}.`; render();
+  }));
+  document.querySelector(".assistant-chat-form")?.addEventListener("submit", (event) => {
+    event.preventDefault(); const data = Object.fromEntries(new FormData(event.currentTarget));
+    const user = state.session.role === "user" ? currentUser() : state.userProfiles.find((item) => item.id === state.selectedChatUserId) || state.userProfiles[0];
+    const sender = state.session.role === "user" ? user.name : currentAgent().name;
+    state.chatMessages.push({ id: `msg-${Date.now()}`, userId: user.id, senderRole: state.session.role, senderName: sender, text: data.message.trim(), time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) });
+    state.notice = "Message added to this demo conversation."; render();
+  });
+  document.querySelector(".user-claim-form")?.addEventListener("submit", (event) => {
+    event.preventDefault(); const data = Object.fromEntries(new FormData(event.currentTarget)); const user = currentUser(); const client = state.clients.find((item) => item.id === user.id) || state.clients[0];
+    const policy = client.policies.find((item) => item.id === data.policyId); if (!policy) return;
+    const id = `CL-${new Date().getFullYear()}-${String(Date.now()).slice(-5)}`; const today = new Date().toISOString().slice(0, 10);
+    const claim = { id, clientId: client.id, policyId: policy.id, type: data.type.trim(), lossDate: data.lossDate, reported: today, location: data.location.trim(), description: data.description.trim(), status: "New", priority: "Normal", adjuster: "", vendor: "", reserve: 0, paid: 0, documents: [], history: [`Customer claim notice submitted · ${new Date().toLocaleDateString()}`] };
+    state.claims.unshift(claim); state.claimUpdates.push({ id: `update-${id}`, claimId: id, userId: client.id, clientName: client.name, title: `New claim notice from ${client.name}`, detail: `${claim.type} · ${claim.location || "Location not provided"}`, createdAt: new Date().toLocaleString(), read: false });
+    state.notice = `Claim notice ${id} submitted to ${state.agents.find((item) => item.id === user.agentId)?.name || "your agent"}.`; state.assistantOpen = true; state.assistantTab = "notifications"; render();
+  });
+  document.querySelectorAll("[data-open-claim]").forEach((el) => el.addEventListener("click", () => {
+    const update = state.claimUpdates.find((item) => item.claimId === el.dataset.openClaim); if (update) update.read = true;
+    state.selectedClaimId = el.dataset.openClaim; state.active = "claims"; state.assistantOpen = false; render();
+  }));
+  document.querySelectorAll("[data-select-agent]").forEach((el) => el.addEventListener("click", () => {
+    state.session = { role: "agent", profileId: el.dataset.selectAgent }; state.active = "dashboard"; state.notice = `Active profile: ${currentAgent().name}.`;
+    globalThis.history?.replaceState({ view: "dashboard" }, "", routeUrl("dashboard")); render();
+  }));
+  document.querySelectorAll("[data-install-app]").forEach((el) => el.addEventListener("click", async () => {
+    if (globalThis.deferredInstallPrompt) {
+      globalThis.deferredInstallPrompt.prompt(); await globalThis.deferredInstallPrompt.userChoice; globalThis.deferredInstallPrompt = null;
+      state.notice = "App installation prompt closed.";
+    } else {
+      state.notice = "To install, open your browser menu and choose Install app or Add to Home Screen.";
+    }
+    render();
+  }));
   document.querySelectorAll("[data-nav]").forEach((el) => el.addEventListener("click", () => { navigateTo(el.dataset.nav); }));
   document.querySelectorAll("[data-claim]").forEach((el) => el.addEventListener("click", () => { state.selectedClaimId = el.dataset.claim; render(); }));
   document.querySelectorAll("[data-claim-filter]").forEach((el) => el.addEventListener("click", () => { state.claimFilter = el.dataset.claimFilter; render(); }));
@@ -460,10 +609,15 @@ function bindEvents() {
     const payment = Math.max(0, Number(data.payment) || 0); if (payment) claim.paid += payment;
     const timestamp = new Date().toLocaleDateString(); if (previousStatus !== claim.status) claim.history.push(`Status changed: ${previousStatus} → ${claim.status} · ${timestamp}`);
     if (payment) claim.history.push(`Payment recorded: ${fmtKES(payment)} · ${timestamp}`); if (data.note.trim()) claim.history.push(`${data.note.trim()} · ${timestamp}`);
+    if (previousStatus !== claim.status || payment || data.note.trim()) {
+      const client = state.clients.find((item) => item.id === claim.clientId);
+      const detail = previousStatus !== claim.status ? `Claim status is now ${claim.status}.` : payment ? `A payment of ${fmtKES(payment)} was recorded.` : data.note.trim();
+      state.claimUpdates.push({ id: `update-${claim.id}-${Date.now()}`, claimId: claim.id, userId: claim.clientId, clientName: client?.name || "Customer", title: `Update on claim ${claim.id}`, detail, createdAt: new Date().toLocaleString(), read: false });
+    }
     state.notice = "Claim file updated with an activity record."; render();
   });
   document.querySelectorAll("[data-history]").forEach((el) => el.addEventListener("click", () => { stepRoute(el.dataset.history === "next" ? 1 : -1); }));
-  document.querySelector("[data-profile-toggle]")?.addEventListener("click", () => { state.profileOpen = !state.profileOpen; render(); });
+  document.querySelector("[data-profile-toggle]")?.addEventListener("click", () => { if (state.session.role === "user") state.loginOpen = true; else state.profileOpen = !state.profileOpen; render(); });
   document.querySelectorAll("[data-move]").forEach((el) => el.addEventListener("click", () => { state.leads = moveLeadStage(state.leads, el.dataset.move, Number(el.dataset.dir)); state.notice = "Lead moved."; render(); }));
   document.querySelectorAll("[data-renewal-filter]").forEach((el) => el.addEventListener("click", () => { state.renewalFilter = el.dataset.renewalFilter; render(); }));
   document.querySelectorAll("[data-reminder]").forEach((el) => el.addEventListener("click", () => { const [policyId, channel] = el.dataset.reminder.split(":"); state.reminders = markReminderSent(state.reminders, policyId, channel); state.notice = `${channel.toUpperCase()} reminder queued.`; render(); }));
@@ -498,7 +652,9 @@ function bindEvents() {
   document.querySelector(".profile-editor")?.addEventListener("submit", (event) => {
     event.preventDefault();
     const data = Object.fromEntries(new FormData(event.currentTarget));
-    state.agentProfile = updateAgentProfile(state.agentProfile, data);
+    const updated = { ...currentAgent(), name: data.name.trim() || currentAgent().name, role: data.role };
+    state.agents = state.agents.map((agent) => agent.id === state.session.profileId ? updated : agent);
+    state.agentProfile = updated;
     state.profileOpen = false;
     state.notice = "Profile updated.";
     render();

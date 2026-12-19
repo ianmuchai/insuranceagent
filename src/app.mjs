@@ -153,7 +153,7 @@ function render() {
       <main class="main">
         <header class="topbar">
           <div><h1>${state.active === "dashboard" ? "Welcome back, Peter!" : titleFor(state.active)}</h1><p>${subtitleFor(state.active)}</p></div>
-          <div class="top-actions">${state.active === "dashboard" ? "" : `<button class="arrow-btn" data-history="back" aria-label="back">back</button><button class="arrow-btn" data-history="next" aria-label="next">next</button>`}<button class="date-btn" data-nav="reports">${icon.calendar} 6 Sep - 6 Oct 2026</button><button class="bell" data-nav="notifications" aria-label="Open notifications">${notifications.filter((item) => !state.sentNotifications[item.id]).length}</button></div>
+          <div class="top-actions">${state.active === "dashboard" ? "" : `<div class="route-controls" aria-label="Page navigation"><button class="arrow-btn back-btn" data-history="back" aria-label="Go to previous section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Back</span></button><button class="arrow-btn next-btn" data-history="next" aria-label="Go to next section"><span>Next</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>`}<button class="date-btn" data-nav="reports">${icon.calendar} 6 Sep - 6 Oct 2026</button><button class="bell" data-nav="notifications" aria-label="Open notifications">${notifications.filter((item) => !state.sentNotifications[item.id]).length}</button></div>
         </header>
         <div class="notice" role="status">${state.notice}</div>
         ${state.active === "dashboard" ? dashboard(metrics) : ""}

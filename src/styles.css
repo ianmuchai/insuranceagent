@@ -465,3 +465,14 @@ strong,b,.panel-title,.nav-item,.stat-card small { font-weight:650; }
 .avatar { background:#26c6da; }
 @media(max-width:780px) { .app-shell { padding:12px; } }
 
+.route-controls { display:inline-flex; align-items:stretch; }
+.route-controls .arrow-btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:38px; padding:0 12px; border:1px solid #cbd5e1; background:#fff; color:#334155; font-size:12px; font-weight:650; transition:background .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease; }
+.route-controls .back-btn { border-right:0; }
+.route-controls .next-btn { border-left-color:#e2e8f0; }
+.route-controls .arrow-btn:hover { background:#f1f5f9; border-color:#94a3b8; color:#0f172a; }
+.route-controls .arrow-btn:focus-visible { position:relative; z-index:1; outline:3px solid rgba(8,145,178,.25); outline-offset:2px; }
+.route-controls .arrow-btn:active { background:#e2e8f0; transform:none; }
+.route-controls .arrow-btn svg { width:15px; height:15px; stroke-width:2.2; }
+.top-actions { align-items:center; }
+@media(max-width:780px) { .route-controls { grid-column:1/-1; justify-self:start; } }
+

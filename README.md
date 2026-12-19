@@ -43,7 +43,11 @@ Provider adapters use a generic bearer-token HTTP request and generic HMAC webho
 
 ## Hosting note
 
-The repository can serve the complete app and API from a persistent Node.js host or Docker service. Static-only deployment on Vercel does not run this SQLite backend. A Vercel frontend requires an independently hosted persistent backend and a same-origin proxy arrangement; no backend host or credentials are configured in this repository.
+The repository includes a Render blueprint (`render.yaml`) for the Docker backend, with a persistent disk for SQLite and uploaded claim evidence. Deploy the blueprint from this repository, set `APP_ORIGIN` to the exact production Vercel site origin (for example, `https://your-project.vercel.app`), and wait for `/api/health` to report `status: ok` and `database: true`.
+
+Set the Vercel project environment variable `BACKEND_URL` to the backend's HTTPS origin only (for example, `https://bizyako-claims-backend.onrender.com`) and redeploy. `vercel.mjs` then proxies `/api/*` through the site's origin so session cookies and CSRF checks use the application domain. Without `BACKEND_URL`, the Vercel frontend still deploys but has no API connection. Do not use an ephemeral filesystem or multiple SQLite replicas for this backend.
+
+Production does not create demo accounts. After the backend is live, run `npm run setup-admin` in a secure shell attached to the backend's persistent disk and create the initial administrator. Create customer and staff accounts from Settings after signing in. Never use the development demo password in production.
 
 ## Data and security
 

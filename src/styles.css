@@ -1879,3 +1879,52 @@ body { font-family:Inter,"Segoe UI",Roboto,Arial,sans-serif; font-size:13px; col
   .login-carousel-controls { bottom:12px; }
 }
 @media(prefers-reduced-motion:reduce) { .login-carousel-slide { transition:none; transform:none; } }
+
+/* Split-screen photo login inspired by the supplied reference. */
+.auth-screen { display:grid; grid-template-columns:minmax(0,1fr) minmax(360px,430px); align-items:center; justify-items:stretch; column-gap:clamp(40px,8vw,130px); min-height:100vh; min-height:100svh; padding:42px clamp(44px,8vw,132px); }
+.login-carousel-shade { background:linear-gradient(90deg,rgba(5,17,34,.72) 0%,rgba(5,17,34,.56) 37%,rgba(5,17,34,.2) 67%,rgba(5,17,34,.18) 100%),linear-gradient(0deg,rgba(5,17,34,.24),transparent 45%); }
+.login-hero-copy { position:relative; z-index:2; display:flex; flex-direction:column; align-self:stretch; min-width:0; color:#fff; }
+.login-brand { display:flex; align-items:center; gap:11px; color:#fff; }
+.login-brand .auth-brand-mark { width:40px; height:40px; background:#176bb8; }
+.login-brand strong { font-size:20px; font-weight:750; letter-spacing:-.04em; }
+.login-brand strong span { color:#64bdf0; }
+.login-copy-content { max-width:600px; margin:auto 0; padding:40px 0 52px; }
+.login-welcome { margin:0 0 23px; color:rgba(255,255,255,.92); font-size:12px; font-weight:750; letter-spacing:.2em; }
+.login-accent { display:block; width:54px; height:4px; margin-bottom:30px; background:#287de8; }
+.login-copy-content h2 { margin:0; color:#fff; font-size:clamp(40px,5.2vw,70px); font-weight:750; line-height:1.04; letter-spacing:-.055em; }
+.login-copy-content > p:last-child { max-width:500px; margin:22px 0 0; color:rgba(255,255,255,.83); font-size:16px; line-height:1.65; }
+.login-card { justify-self:end; width:min(100%,430px); max-height:calc(100svh - 72px); padding:38px 36px 30px; border:1px solid rgba(255,255,255,.8); border-radius:9px; background:rgba(255,255,255,.96); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); box-shadow:0 26px 75px rgba(1,15,33,.35); }
+.login-card h1 { margin:0; color:#101d30; font-size:27px; font-weight:750; letter-spacing:-.04em; line-height:1.2; text-align:center; }
+.login-intro { margin:9px 0 25px; color:#68758a; font-size:13px; line-height:1.5; text-align:center; }
+.login-card .login-form { gap:17px; margin-top:0; }
+.login-card .login-form label { gap:8px; color:#34445a; font-size:12px; font-weight:650; }
+.login-card .login-form input { height:48px; padding:0 13px; border:1px solid #d9e0e9; border-radius:4px; background:#fff; font-size:14px; }
+.login-card .login-submit { justify-content:center; width:100%; min-height:49px; margin-top:3px; border-radius:4px; background:#176ee5; font-size:14px; }
+.login-card .login-submit:hover { background:#0e5bca; }
+.login-card .login-error:empty { display:none; min-height:0; margin:0 !important; }
+.login-card .demo-access { margin-top:19px; border-top:1px solid #e7ebf1; background:transparent; }
+.login-card .demo-access summary { padding:13px 1px 0; color:#1767c4; font-size:12px; text-align:center; }
+.login-arrow { position:absolute; z-index:4; top:50%; display:grid; place-items:center; width:46px; height:46px; padding:0 0 4px; transform:translateY(-50%); border:1px solid rgba(255,255,255,.16); border-radius:50%; background:rgba(7,22,42,.76); color:#fff; font-family:Arial,sans-serif; font-size:34px; line-height:1; cursor:pointer; transition:background .2s ease,transform .2s ease; }
+.login-arrow:hover { transform:translateY(-50%) scale(1.06); background:#176ee5; }
+.login-arrow-prev { left:22px; }
+.login-arrow-next { right:22px; }
+.login-carousel-controls { bottom:22px; gap:9px; }
+.login-carousel-controls button { width:10px; height:10px; border:0; border-radius:50%; background:rgba(255,255,255,.65); }
+.login-carousel-controls button[aria-pressed="true"] { width:10px; background:#2378ee; box-shadow:0 0 0 3px rgba(255,255,255,.25); }
+@media(max-width:800px) {
+  .auth-screen { display:flex; justify-content:center; padding:90px 26px 72px; }
+  .login-hero-copy { position:absolute; inset:24px 22px auto; display:block; }
+  .login-copy-content { display:none; }
+  .login-card { justify-self:center; width:min(100%,430px); padding:32px 28px 24px; }
+  .login-arrow-prev { left:10px; }
+  .login-arrow-next { right:10px; }
+}
+@media(max-width:420px) {
+  .auth-screen { padding:82px 18px 62px; }
+  .login-card { padding:28px 22px 20px; }
+  .login-card h1 { font-size:24px; }
+  .login-arrow { width:36px; height:36px; font-size:28px; }
+  .login-arrow-prev { left:5px; }
+  .login-arrow-next { right:5px; }
+  .login-carousel-controls { bottom:13px; }
+}

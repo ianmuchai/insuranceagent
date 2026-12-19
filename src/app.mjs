@@ -300,7 +300,7 @@ function statCards(metrics) {
 }
 
 function dashboard(metrics) {
-  const stageColors = ["#5268e8", "#16a7a0", "#70bf83", "#f1a742", "#e87569"];
+  const stageColors = ["#0b3b70", "#1262a8", "#1689d5", "#55afe5", "#a4d8f4"];
   const stageCounts = pipelineStages.map((stage) => state.leads.filter((lead) => lead.stage === stage).length);
   const totalStages = stageCounts.reduce((sum, count) => sum + count, 0);
   let offset = 0;

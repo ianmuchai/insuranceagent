@@ -64,6 +64,37 @@ const state = {
   uploadSummary: "CSV, XLS, and XLSX lead uploads are ready.",
 };
 
+const WORKSPACE_STORAGE_KEY = "bizyako-workspace-v1";
+const persistentStateKeys = [
+  "clients", "leads", "ledger", "reminders", "sentNotifications", "renewalFilter",
+  "quoteType", "quoteSum", "clientQuery", "selectedClientId", "claims", "selectedClaimId",
+  "claimQuery", "claimFilter", "agentProfile", "tasks", "settings", "uploadSummary",
+];
+
+function restoreWorkspace() {
+  try {
+    const saved = JSON.parse(globalThis.localStorage?.getItem(WORKSPACE_STORAGE_KEY) || "null");
+    if (!saved || typeof saved !== "object") return;
+    for (const key of persistentStateKeys) {
+      if (Object.hasOwn(saved, key) && saved[key] !== undefined) state[key] = saved[key];
+    }
+    state.quoteResults = compareQuotes(state.quoteType, state.quoteSum);
+  } catch {
+    // Storage can be disabled or contain an older, invalid snapshot; use the seed data.
+  }
+}
+
+function persistWorkspace() {
+  try {
+    const snapshot = Object.fromEntries(persistentStateKeys.map((key) => [key, state[key]]));
+    globalThis.localStorage?.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(snapshot));
+  } catch {
+    state.notice = "Changes are active for this session, but browser storage is unavailable.";
+  }
+}
+
+restoreWorkspace();
+
 function routeUrl(route) {
   const url = new URL(globalThis.location?.href || "https://bizyako.local/");
   if (route === "dashboard") {
@@ -122,6 +153,8 @@ function profileEditor() {
   return `<form class="profile-editor"><label>Name<input name="name" value="${state.agentProfile.name}" /></label><label>Role<select name="role"><option value="Admin" ${state.agentProfile.role === "Admin" ? "selected" : ""}>Admin</option><option value="User" ${state.agentProfile.role === "User" ? "selected" : ""}>User</option></select></label><button class="primary alt" type="submit">Save profile</button></form>`;
 }
 const icon = {
+  follow: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  policy: '<svg viewBox="0 0 24 24"><path d="M7 3h10l3 4v14H4V3h3z"/><path d="m8 14 2.5 2.5L16 11"/></svg>',
   claims: '<svg viewBox="0 0 24 24"><path d="M7 3h10l3 4v14H4V3h3z"/><path d="M8 12h8M8 16h5M15 3v5h5"/></svg>',
   home: '<svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5 10.5V20h14v-9.5"/><path d="M9 20v-6h6v6"/></svg>',
   users: '<svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"/><circle cx="9.5" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
@@ -137,6 +170,7 @@ const icon = {
 };
 
 function render() {
+  persistWorkspace();
   const metrics = buildDashboardMetrics(state.clients, state.leads, state.ledger);
   const notifications = buildNotificationQueue({ clients: state.clients, leads: state.leads, ledger: state.ledger });
   document.querySelector("#app").innerHTML = `
@@ -153,7 +187,7 @@ function render() {
       <main class="main">
         <header class="topbar">
           <div><h1>${state.active === "dashboard" ? "Welcome back, Peter!" : titleFor(state.active)}</h1><p>${subtitleFor(state.active)}</p></div>
-          <div class="top-actions">${state.active === "dashboard" ? "" : `<div class="route-controls" aria-label="Page navigation"><button class="arrow-btn back-btn" data-history="back" aria-label="Go to previous section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Back</span></button><button class="arrow-btn next-btn" data-history="next" aria-label="Go to next section"><span>Next</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>`}<button class="date-btn" data-nav="reports">${icon.calendar} 6 Sep - 6 Oct 2026</button><button class="bell" data-nav="notifications" aria-label="Open notifications">${notifications.filter((item) => !state.sentNotifications[item.id]).length}</button></div>
+          <div class="top-actions">${state.active === "dashboard" ? "" : `<div class="route-controls" aria-label="Page navigation"><button class="arrow-btn back-btn" data-history="back" aria-label="Go to previous section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Back</span></button><button class="arrow-btn next-btn" data-history="next" aria-label="Go to next section"><span>Next</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>`}<button class="date-btn" data-nav="reports" aria-label="Reporting period, 6 September to 6 October 2026"><span class="header-action-icon">${icon.calendar}</span><strong>6 Sep – 6 Oct 2026</strong><svg class="action-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button><button class="bell" data-nav="notifications" aria-label="Open notifications, ${notifications.filter((item) => !state.sentNotifications[item.id]).length} pending"><span class="header-action-icon">${icon.bell}</span><span class="notification-count">${notifications.filter((item) => !state.sentNotifications[item.id]).length}</span></button></div>
         </header>
         <div class="notice" role="status">${state.notice}</div>
         ${state.active === "dashboard" ? dashboard(metrics) : ""}
@@ -196,26 +230,37 @@ function subtitleFor(id) {
 
 function statCards(metrics) {
   const cards = [
-    ["New Leads", metrics.newLeads, "18% vs last 30 days", "green", "leads"],
-    ["Follow Ups", metrics.followUps, "Due this week", "blue", "pipeline"],
-    ["Quotes Sent", metrics.quotesSent, "12% vs last 30 days", "violet", "quotes"],
-    ["Policies Sold", metrics.policiesSold, "10% vs last 30 days", "green", "clients"],
-    ["Renewals", metrics.renewals, "Expiring in 30 days", "amber", "renewals"],
+    ["New Leads", metrics.newLeads, "18% vs last 30 days", "green", "leads", "users"],
+    ["Follow Ups", metrics.followUps, "Due this week", "blue", "pipeline", "follow"],
+    ["Quotes Sent", metrics.quotesSent, "12% vs last 30 days", "violet", "quotes", "quote"],
+    ["Policies Sold", metrics.policiesSold, "10% vs last 30 days", "green", "clients", "policy"],
+    ["Renewals", metrics.renewals, "Expiring in 30 days", "amber", "renewals", "calendar"],
   ];
-  return cards.map(([label, value, note, tone, route]) => `<button class="stat-card ${tone}" data-nav="${route}"><small>${label}</small><strong>${value}</strong><span>${note}</span></button>`).join("");
+  return cards.map(([label, value, note, tone, route, visual]) => `<button class="stat-card ${tone}" data-nav="${route}"><span class="stat-head"><small>${label}</small><i class="stat-icon">${icon[visual]}</i></span><strong>${value}</strong><span>${note}</span></button>`).join("");
 }
 
 function dashboard(metrics) {
+  const stageColors = ["#5268e8", "#16a7a0", "#70bf83", "#f1a742", "#e87569"];
+  const stageCounts = pipelineStages.map((stage) => state.leads.filter((lead) => lead.stage === stage).length);
+  const totalStages = stageCounts.reduce((sum, count) => sum + count, 0);
+  let offset = 0;
+  const gradient = stageCounts.map((count, index) => {
+    const start = offset;
+    offset += totalStages ? (count / totalStages) * 100 : 0;
+    return `${stageColors[index]} ${start}% ${offset}%`;
+  });
+  if (!totalStages) gradient.push("#e2e8f0 0% 100%");
   return `
     <section class="stats-grid">${statCards(metrics)}</section>
     <section class="dashboard-grid">
       <article class="panel">
         <div class="panel-title">Pipeline Overview</div>
         <div class="donut-row">
-          <div class="donut"><span>Total Leads<br><b>${metrics.totalLeads}</b></span></div>
-          <div class="legend">${pipelineStages.map((stage) => {
-            const count = state.leads.filter((lead) => lead.stage === stage).length;
-            return `<div><i></i><span>${stage}</span><b>${count}</b></div>`;
+          <div class="donut" role="img" aria-label="Pipeline stages: ${pipelineStages.map((stage, index) => `${stageCounts[index]} ${stage}`).join(", ")}" style="--pipeline-gradient:conic-gradient(from -90deg,${gradient.join(",")})"><span><small>Total Leads</small><b>${totalStages}</b></span></div>
+          <div class="legend">${pipelineStages.map((stage, index) => {
+            const count = stageCounts[index];
+            const share = totalStages ? Math.round(count / totalStages * 100) : 0;
+            return `<div><i style="--stage-color:${stageColors[index]}"></i><span>${stage}</span><b>${count}</b><small>${share}%</small></div>`;
           }).join("")}</div>
         </div>
       </article>
@@ -227,7 +272,7 @@ function dashboard(metrics) {
         <div class="panel-title">Tasks for Today <button data-nav="tasks">View all</button></div>
         ${taskList(state.tasks.slice(0, 3))}
       </article>
-      <article class="panel ai-panel"><div class="spark">*</div><strong>AI Assistant</strong><p>You have ${state.leads.filter((lead) => lead.stage === "New").length} new leads, ${metrics.renewals} upcoming renewals, and ${buildNotificationQueue({ clients: state.clients, leads: state.leads, ledger: state.ledger }).length} automatic alerts.</p><button data-nav="notifications">View Notifications</button></article>
+      <article class="panel ai-panel"><div class="spark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 2 1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8L12 2Z"/><path d="m19 15 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z"/></svg></div><strong>AI Assistant</strong><p>You have ${state.leads.filter((lead) => lead.stage === "New").length} new leads, ${metrics.renewals} upcoming renewals, and ${buildNotificationQueue({ clients: state.clients, leads: state.leads, ledger: state.ledger }).length} automatic alerts.</p><button data-nav="notifications">View Notifications</button></article>
     </section>`;
 }
 
@@ -300,7 +345,7 @@ function pipelineView() {
     <article class="kanban-col"><div class="kanban-title">${stage} (${state.leads.filter((lead) => lead.stage === stage).length})</div>
       ${state.leads.filter((lead) => lead.stage === stage).map((lead) => `
         <div class="lead-card"><strong>${lead.name}</strong><span>${lead.product}</span><small>${lead.lastContact}</small>
-          <div><button data-move="${lead.id}" data-dir="-1" aria-label="Move lead back">back</button><button data-move="${lead.id}" data-dir="1" aria-label="Move lead forward">next</button></div>
+          <div><button data-move="${lead.id}" data-dir="-1" aria-label="Move lead back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button data-move="${lead.id}" data-dir="1" aria-label="Move lead forward"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>
         </div>`).join("") || '<div class="empty">Empty</div>'}
     </article>`).join("")}</section>`;
 }

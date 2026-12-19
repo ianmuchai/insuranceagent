@@ -197,13 +197,14 @@ function loginModal() {
 }
 
 function floatingAssistant(notifications) {
-  if (!state.assistantOpen) return `<button class="assistant-launcher" data-assistant-toggle aria-label="Open assistant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-4 2v-6.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8 11h8M8 14h5"/></svg><span>Help</span></button>`;
+  if (!state.assistantOpen) return `<button class="assistant-launcher" data-assistant-toggle aria-label="Open assistant">${icon.assistant}<span>Help</span></button>`;
   const count = state.session.role === "agent"
     ? notifications.length + state.claimUpdates.filter((update) => !update.read).length
     : state.claimUpdates.filter((update) => update.userId === currentUser().id).length;
   return `<aside class="assistant-panel"><header><div><span class="assistant-status"></span><strong>BizYako Assistant</strong><small>${state.session.role === "agent" ? "Agent workspace" : "Customer support"}</small></div><button data-assistant-toggle aria-label="Close assistant">×</button></header><div class="assistant-tabs"><button class="${state.assistantTab === "notifications" ? "selected" : ""}" data-assistant-tab="notifications">Notifications${count ? `<b>${count}</b>` : ""}</button><button class="${state.assistantTab === "chat" ? "selected" : ""}" data-assistant-tab="chat">Chat</button></div>${state.assistantTab === "chat" ? assistantChatView() : assistantNotificationsView(notifications)}</aside>`;
 }
 const icon = {
+  assistant: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.2a7.2 7.2 0 0 1-7.2 7.2H7l-4 2v-6.2a7.2 7.2 0 1 1 14.4-3"/><path d="M7.5 11.5h4M7.5 14.5h2.8"/><path d="m17.2 3.4.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8z"/></svg>',
   chat: '<svg viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-4 2v-6.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8 10h8M8 13h5"/></svg>',
   mobile: '<svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg>',
   follow: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',

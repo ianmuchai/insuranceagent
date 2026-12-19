@@ -51,7 +51,8 @@ CREATE TABLE IF NOT EXISTS leads (
 CREATE TABLE IF NOT EXISTS claims (
   id TEXT NOT NULL, organization_id TEXT NOT NULL REFERENCES organizations(id), customer_id TEXT NOT NULL, policy_id TEXT NOT NULL,
   type TEXT NOT NULL, loss_date TEXT NOT NULL, reported_at TEXT NOT NULL, location TEXT NOT NULL DEFAULT '',
-  description TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'New', priority TEXT NOT NULL DEFAULT 'Normal',
+  description TEXT NOT NULL DEFAULT '', contact_name TEXT NOT NULL DEFAULT '', contact_phone TEXT NOT NULL DEFAULT '', contact_email TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'New', priority TEXT NOT NULL DEFAULT 'Normal',
   adjuster TEXT NOT NULL DEFAULT '', vendor TEXT NOT NULL DEFAULT '', reserve INTEGER NOT NULL DEFAULT 0,
   paid INTEGER NOT NULL DEFAULT 0, evidence_json TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (organization_id, id), FOREIGN KEY (organization_id, customer_id) REFERENCES customers(organization_id, id),
@@ -137,6 +138,9 @@ CREATE TABLE IF NOT EXISTS webhook_events (
 );
 `);
 if (!db.prepare("PRAGMA table_info(sessions)").all().some(column => column.name === "acting_profile_id")) db.exec("ALTER TABLE sessions ADD COLUMN acting_profile_id TEXT");
+for (const [name, declaration] of [["contact_name", "TEXT NOT NULL DEFAULT ''"], ["contact_phone", "TEXT NOT NULL DEFAULT ''"], ["contact_email", "TEXT NOT NULL DEFAULT ''"]]) {
+  if (!db.prepare("PRAGMA table_info(claims)").all().some(column => column.name === name)) db.exec(`ALTER TABLE claims ADD COLUMN ${name} ${declaration}`);
+}
 
 export const ORG_ID = "org_bizyako";
 const run = (sql, ...values) => db.prepare(sql).run(...values);

@@ -66,7 +66,7 @@ const state = {
   loginOpen: true,
   installAvailable: false,
   assistantOpen: false,
-  assistantTab: "notifications",
+  assistantTab: "choices",
   assistantHistory: [],
   assistantEnabled: false,
   employeeReports: [],
@@ -168,6 +168,16 @@ function currentUser() { return state.userProfiles.find((user) => user.id === st
 function currentProfile() { return state.session?.role === "user" ? currentUser() : currentAgent(); }
 function isLoggedIn() { return state.session?.authenticated !== false; }
 let liveEvents;
+const notifiedClaims = new Set();
+function notifyAgentOfClaim(event) {
+  if (state.session.role !== "agent" || event?.type !== "claim.created" || !event.id || notifiedClaims.has(event.id) || !globalThis.Notification || Notification.permission !== "granted") return;
+  notifiedClaims.add(event.id);
+  const title = `New claim from ${event.customerName || "a customer"}`;
+  const claimUrl = new URL(routeUrl("claims"), globalThis.location.href); claimUrl.searchParams.set("claim", event.id);
+  const options = { body: `${event.claimType || "Claim"} · ${event.location || "Location not provided"}`, tag: `claim-${event.id}`, data: { url: `${claimUrl.pathname}${claimUrl.search}`, claimId: event.id } };
+  if (globalThis.navigator?.serviceWorker) navigator.serviceWorker.ready.then(registration => registration.showNotification(title, options)).catch(() => new Notification(title, options));
+  else new Notification(title, options);
+}
 function applyWorkspace(data) {
   state.session = data.session;
   state.agents = data.agents || [];
@@ -193,7 +203,7 @@ async function refreshWorkspace() { applyWorkspace(await apiRequest("/api/worksp
 function connectLiveEvents() {
   liveEvents?.close();
   liveEvents = new EventSource("/api/events");
-  liveEvents.addEventListener("update", async () => { try { await refreshWorkspace(); render(); } catch {} });
+  liveEvents.addEventListener("update", async (event) => { try { const data=JSON.parse(event.data||"{}"); notifyAgentOfClaim(data); await refreshWorkspace(); render(); } catch {} });
   liveEvents.addEventListener("error", () => { if (liveEvents?.readyState === EventSource.CLOSED) liveEvents = null; });
 }
 async function initializeBackend() {
@@ -201,7 +211,7 @@ async function initializeBackend() {
     const user = await restoreSession();
     if (!user) { state.session.authenticated = false; state.loginOpen = true; render(); return; }
     state.session = { ...user, role: user.role === "customer" ? "user" : "agent", authenticated: true };
-    await refreshWorkspace(); state.loginOpen = false; state.notice = "Connected to the secure workspace."; connectLiveEvents();
+    await refreshWorkspace(); const claimId=new URL(globalThis.location.href).searchParams.get("claim"); if(claimId&&state.claims.some(claim=>claim.id===claimId)){state.selectedClaimId=claimId;state.active="claims";} state.loginOpen = false; state.notice = "Connected to the secure workspace."; connectLiveEvents();
   } catch (error) {
     state.session.authenticated = false; state.loginOpen = true;
     state.notice = `Backend connection unavailable: ${error.message}`;
@@ -222,10 +232,11 @@ function securityEditor() {
 }
 function floatingAssistant(notifications) {
   if (!state.assistantOpen) return `<button class="assistant-launcher" data-assistant-toggle aria-label="Open assistant">${icon.assistant}<span>Help</span></button>`;
-  const count = state.session.role === "agent"
-    ? notifications.length + state.claimUpdates.filter((update) => !update.read).length
-    : state.claimUpdates.filter((update) => update.userId === currentUser().id).length;
-  return `<aside class="assistant-panel"><header><div><span class="assistant-status"></span><strong>BizYako Assistant</strong><small>${state.session.role === "agent" ? "Agent workspace" : "Customer support"}</small></div><button data-assistant-toggle aria-label="Close assistant">×</button></header><div class="assistant-tabs"><button class="${state.assistantTab === "notifications" ? "selected" : ""}" data-assistant-tab="notifications">Notifications${count ? `<b>${count}</b>` : ""}</button><button class="${state.assistantTab === "chat" ? "selected" : ""}" data-assistant-tab="chat">Chat</button>${state.session.role === "agent" && state.assistantEnabled ? `<button class="${state.assistantTab === "ai" ? "selected" : ""}" data-assistant-tab="ai">AI assistant</button>` : ""}</div>${state.assistantTab === "chat" ? assistantChatView() : state.assistantTab === "ai" ? assistantAiView() : assistantNotificationsView(notifications)}</aside>`;
+  const choices = state.session.role === "user"
+    ? `<button class="assistant-choice" data-assistant-tab="ai"><span>${icon.assistant}</span><strong>Get help with AI</strong><small>Ask a general insurance question</small></button><button class="assistant-choice" data-assistant-tab="chat"><span>${icon.chat}</span><strong>Chat with Real Agent</strong><small>Message your assigned agent</small></button>`
+    : `<button class="assistant-choice" data-assistant-tab="ai"><span>${icon.assistant}</span><strong>Chat with AI</strong><small>Get help with an insurance workflow</small></button>`;
+  const content = state.assistantTab === "chat" && state.session.role === "user" ? assistantChatView() : state.assistantTab === "ai" ? assistantAiView() : `<div class="assistant-choices">${choices}</div>`;
+  return `<aside class="assistant-panel"><header><div><span class="assistant-status"></span><strong>${state.assistantTab === "choices" ? "How can we help?" : state.assistantTab === "chat" ? "Chat with Real Agent" : "Chat with AI"}</strong><small>${state.session.role === "agent" ? "Agent workspace" : "Customer support"}</small></div><div class="assistant-head-actions">${state.assistantTab !== "choices" ? '<button class="assistant-back" data-assistant-home aria-label="Back to help options">Back</button>' : ""}<button data-assistant-toggle aria-label="Close assistant">×</button></div></header>${content}</aside>`;
 }
 const icon = {
   assistant: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.2a7.2 7.2 0 0 1-7.2 7.2H7l-4 2v-6.2a7.2 7.2 0 1 1 14.4-3"/><path d="M7.5 11.5h4M7.5 14.5h2.8"/><path d="m17.2 3.4.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8z"/></svg>',
@@ -250,6 +261,12 @@ const icon = {
 function render() {
   if (!isLoggedIn()) {
     document.querySelector("#app").innerHTML = loginModal();
+    bindEvents();
+    return;
+  }
+  if (state.session.role === "agent" && (!globalThis.isSecureContext || !globalThis.Notification || Notification.permission !== "granted")) {
+    const denied = globalThis.Notification?.permission === "denied";
+    document.querySelector("#app").innerHTML = `<main class="notification-gate"><section><span class="eyebrow">AGENT NOTIFICATION SETUP</span><h1>Enable claim alerts to continue</h1><p>Claim alerts are required for agent accounts. Allow browser notifications so new customer claim submissions can alert this device.</p>${!globalThis.isSecureContext ? '<p class="notification-gate-error">Notifications require a secure HTTPS connection (or localhost during development).</p>' : !globalThis.Notification ? '<p class="notification-gate-error">This browser does not support notifications. Open the workspace in a supported desktop or mobile browser.</p>' : denied ? '<p class="notification-gate-error">Notifications are blocked for this site. Enable them in your browser site settings, then refresh this page.</p>' : '<button class="primary" data-enable-notifications>Enable notifications</button>'}<button class="notification-gate-logout" data-logout>Sign out</button></section></main>`;
     bindEvents();
     return;
   }
@@ -278,7 +295,7 @@ function render() {
       <main class="main">
         <header class="topbar">
           <div><h1>${state.active === "dashboard" ? `Welcome back, ${escapeHtml(profile.name.split(" ")[0])}` : titleFor(state.active)}</h1><p>${subtitleFor(state.active)}</p></div>
-          <div class="top-actions"><button class="install-app-button" data-install-app>${icon.mobile}<span>Get the app</span></button><button class="login-button" ${isLoggedIn() ? 'data-logout' : 'data-login-open'}>${isLoggedIn() ? "Log out" : "Log in"}</button>${state.session.role === "agent" && state.active !== "dashboard" ? `<div class="route-controls" aria-label="Page navigation"><button class="arrow-btn back-btn" data-history="back" aria-label="Go to previous section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Back</span></button><button class="arrow-btn next-btn" data-history="next" aria-label="Go to next section"><span>Next</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>` : ""}<button class="date-btn" data-nav="reports" aria-label="Reporting period, 6 September to 6 October 2026"><span class="header-action-icon">${icon.calendar}</span><strong>6 Sep – 6 Oct 2026</strong><svg class="action-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button><button class="bell" data-assistant-open-tab="notifications" aria-label="Open notifications"><span class="header-action-icon">${icon.bell}</span><span class="notification-count">${state.session.role === "agent" ? notifications.length + state.claimUpdates.filter((update) => !update.read).length : state.claimUpdates.filter((update) => update.userId === currentUser().id).length}</span></button></div>
+          <div class="top-actions"><button class="install-app-button" data-install-app>${icon.mobile}<span>Get the app</span></button><button class="login-button" ${isLoggedIn() ? 'data-logout' : 'data-login-open'}>${isLoggedIn() ? "Log out" : "Log in"}</button>${state.session.role === "agent" && state.active !== "dashboard" ? `<div class="route-controls" aria-label="Page navigation"><button class="arrow-btn back-btn" data-history="back" aria-label="Go to previous section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Back</span></button><button class="arrow-btn next-btn" data-history="next" aria-label="Go to next section"><span>Next</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>` : ""}<button class="date-btn" data-nav="reports" aria-label="Reporting period, 6 September to 6 October 2026"><span class="header-action-icon">${icon.calendar}</span><strong>6 Sep – 6 Oct 2026</strong><svg class="action-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button><button class="bell" data-nav="notifications" aria-label="Open notifications"><span class="header-action-icon">${icon.bell}</span><span class="notification-count">${state.session.role === "agent" ? notifications.length + state.claimUpdates.filter((update) => !update.read).length : state.claimUpdates.filter((update) => update.userId === currentUser().id).length}</span></button></div>
         </header>
         <div class="notice" role="status">${state.notice}</div>
         ${state.active === "dashboard" ? (state.session.role === "agent" ? dashboard(metrics) : userDashboard()) : ""}
@@ -387,7 +404,7 @@ function userPortalView() {
   const agent = state.agents.find((item) => item.id === user.agentId) || state.agents[0];
   const claims = state.claims.filter((claim) => claim.clientId === client.id);
   const updates = state.claimUpdates.filter((update) => update.userId === user.id);
-  return `<section class="portal-welcome"><div><span class="eyebrow">CUSTOMER PORTAL</span><h2>Your cover and claims</h2><p>Submit a claim notice and contact ${agent.name}, your assigned agent.</p></div><button class="secondary-button" data-assistant-open-tab="chat">${icon.chat}<span>Chat with agent</span></button></section><section class="portal-layout"><div class="portal-main"><article class="panel"><div class="panel-title">Report a claim</div><form class="user-claim-form"><label>Policy<select name="policyId" required>${client.policies.map((policy) => `<option value="${policy.id}">${policy.type} · ${policy.insurer}</option>`).join("")}</select></label><label>What happened?<input name="type" required placeholder="e.g. Motor accident" /></label><label>Date of incident<input name="lossDate" type="date" required /></label><label>Location<input name="location" placeholder="Town or facility" /></label><label class="wide">Details<textarea name="description" rows="3" placeholder="Tell your agent what happened and how to reach you."></textarea></label><button class="primary" type="submit">Submit claim notice</button></form></article><article class="panel"><div class="panel-title">My claims</div>${claims.length ? claims.map((claim) => `<div class="portal-claim-row"><div><strong>${claim.id} · ${escapeHtml(claim.type)}</strong><span>${fmtDate(claim.lossDate)} · ${escapeHtml(claim.location || "Location not provided")}</span></div><b class="claim-status">${escapeHtml(claim.status)}</b><label class="portal-upload">Add document<input type="file" data-claim-upload="${escapeHtml(claim.id)}" accept="application/pdf,image/jpeg,image/png,image/webp" /></label>${(claim.documents||[]).map((doc)=>`<a class="document-link" href="${escapeHtml(doc.downloadUrl)}">${escapeHtml(doc.fileName)} &middot; Download</a>`).join("")}</div>`).join("") : '<div class="empty">No claims have been submitted yet.</div>'}</article></div><aside class="portal-side"><article class="panel"><div class="panel-title">Your assigned agent</div><div class="agent-summary"><div class="avatar">${escapeHtml(agent.name.charAt(0))}</div><div><strong>${escapeHtml(agent.name)}</strong><span>${escapeHtml(agent.specialty)}</span><span>${escapeHtml(agent.email)}</span></div></div><label class="attach-agent">Attach an agent<select data-assigned-agent>${state.agents.map((item) => `<option value="${escapeHtml(item.id)}" ${item.id === agent.id ? "selected" : ""}>${escapeHtml(item.name)} · ${escapeHtml(item.role)}</option>`).join("")}</select></label><button class="primary chat-agent-button" data-assistant-open-tab="chat">Open chat</button></article><article class="panel"><div class="panel-title">Claim notifications</div>${updates.map((update) => `<div class="portal-update"><strong>${escapeHtml(update.title)}</strong><span>${escapeHtml(update.detail)}</span><small>${escapeHtml(update.createdAt)}</small></div>`).join("") || '<div class="empty">Claim updates from your agent will appear here.</div>'}</article></aside></section>`;
+  return `<section class="portal-welcome"><div><span class="eyebrow">CUSTOMER PORTAL</span><h2>Your cover and claims</h2><p>Submit a claim notice and contact ${escapeHtml(agent.name)}, your assigned agent.</p></div><button class="secondary-button" data-assistant-open-tab="chat">${icon.chat}<span>Chat with agent</span></button></section><section class="portal-layout"><div class="portal-main"><article class="panel"><div class="panel-title">Report a claim</div><form class="user-claim-form"><label>Policy<select name="policyId" required>${client.policies.map((policy) => `<option value="${escapeHtml(policy.id)}">${escapeHtml(policy.type)} · ${escapeHtml(policy.insurer)}</option>`).join("")}</select></label><label>What happened?<input name="type" required maxlength="120" placeholder="e.g. Motor accident" /></label><label>Date of incident<input name="lossDate" type="date" required /></label><label>Incident location<input name="location" required maxlength="180" placeholder="Town or facility" /></label><label>Contact name<input name="contactName" required maxlength="120" value="${escapeHtml(client.name)}" autocomplete="name" /></label><label>Contact phone<input name="contactPhone" required maxlength="40" value="${escapeHtml(client.phone)}" type="tel" autocomplete="tel" /></label><label>Contact email<input name="contactEmail" required maxlength="254" value="${escapeHtml(state.session.email || "")}" type="email" autocomplete="email" /></label><label class="wide">Incident details<textarea name="description" rows="4" required maxlength="5000" placeholder="Describe what happened and any immediate assistance needed."></textarea></label><button class="primary" type="submit">Submit claim notice</button></form></article><article class="panel"><div class="panel-title">My claims</div>${claims.length ? claims.map((claim) => `<div class="portal-claim-row"><div><strong>${escapeHtml(claim.id)} · ${escapeHtml(claim.type)}</strong><span>${fmtDate(claim.lossDate)} · ${escapeHtml(claim.location || "Location not provided")}</span></div><b class="claim-status">${escapeHtml(claim.status)}</b><label class="portal-upload">Add document<input type="file" data-claim-upload="${escapeHtml(claim.id)}" accept="application/pdf,image/jpeg,image/png,image/webp" /></label>${(claim.documents||[]).map((doc)=>`<a class="document-link" href="${escapeHtml(doc.downloadUrl)}">${escapeHtml(doc.fileName)} &middot; Download</a>`).join("")}</div>`).join("") : '<div class="empty">No claims have been submitted yet.</div>'}</article></div><aside class="portal-side"><article class="panel"><div class="panel-title">Your assigned agent</div><div class="agent-summary"><div class="avatar">${escapeHtml(agent.name.charAt(0))}</div><div><strong>${escapeHtml(agent.name)}</strong><span>${escapeHtml(agent.specialty)}</span><span>${escapeHtml(agent.email)}</span></div></div><label class="attach-agent">Attach an agent<select data-assigned-agent>${state.agents.map((item) => `<option value="${escapeHtml(item.id)}" ${item.id === agent.id ? "selected" : ""}>${escapeHtml(item.name)} · ${escapeHtml(item.role)}</option>`).join("")}</select></label><button class="primary chat-agent-button" data-assistant-open-tab="chat">Open chat</button></article><article class="panel"><div class="panel-title">Claim notifications</div>${updates.map((update) => `<div class="portal-update"><strong>${escapeHtml(update.title)}</strong><span>${escapeHtml(update.detail)}</span><small>${escapeHtml(update.createdAt)}</small></div>`).join("") || '<div class="empty">Claim updates from your agent will appear here.</div>'}</article></aside></section>`;
 }
 
 function assistantNotificationsView(notifications) {
@@ -402,7 +419,9 @@ function assistantNotificationsView(notifications) {
 }
 
 function assistantAiView() {
-  return `<div class="assistant-ai"><p>Operations guidance for staff. Verify policy wording and review all decisions.</p><div class="chat-transcript" aria-live="polite">${state.assistantHistory.map((item) => `<div class="chat-message ${item.role === "user" ? "mine" : "theirs"}"><small>${item.role === "user" ? "You" : "Assistant"}</small><p>${escapeHtml(item.content)}</p></div>`).join("") || '<div class="assistant-empty">Ask a question about a workflow or supplied information.</div>'}</div><form class="assistant-ai-form"><input name="message" maxlength="4000" placeholder="Ask the staff assistant?" required ${state.assistantBusy ? "disabled" : ""}/><button class="primary" type="submit" ${state.assistantBusy ? "disabled" : ""}>${state.assistantBusy ? "Working?" : "Send"}</button></form></div>`;
+  if (!state.assistantEnabled) return `<div class="assistant-ai"><p>AI chat is currently unavailable. The workspace administrator needs to configure the AI service.</p></div>`;
+  const customer = state.session.role === "user";
+  return `<div class="assistant-ai"><p>${customer ? "General insurance guidance. Your real agent can answer questions about your specific claim or policy." : "Operations guidance for staff. Verify policy wording and review all decisions."}</p><div class="chat-transcript" aria-live="polite">${state.assistantHistory.map((item) => `<div class="chat-message ${item.role === "user" ? "mine" : "theirs"}"><small>${item.role === "user" ? "You" : "AI assistant"}</small><p>${escapeHtml(item.content)}</p></div>`).join("") || '<div class="assistant-empty">Ask a question to get started.</div>'}</div><form class="assistant-ai-form"><input name="message" maxlength="4000" placeholder="Ask a question…" required ${state.assistantBusy ? "disabled" : ""}/><button class="primary" type="submit" ${state.assistantBusy ? "disabled" : ""}>${state.assistantBusy ? "Working…" : "Send"}</button></form></div>`;
 }
 
 function assistantChatView() {
@@ -464,7 +483,7 @@ function claimsView() {
     <label>Loss type<input name="type" placeholder="e.g. Motor collision" required /></label><label>Date of loss<input name="lossDate" type="date" required /></label><label>Incident location<input name="location" placeholder="Town or facility" /></label>
     <label class="wide">Incident details<textarea name="description" rows="2" placeholder="What happened? Include immediate safety or assistance needs."></textarea></label><button class="primary" type="submit">Register claim</button>
   </form></article>
-  ${selected ? `<article class="panel claim-detail"><div class="claim-detail-heading"><div><small class="eyebrow">${selected.id} · ${selected.policyId.toUpperCase()}</small><h2>${selected.type}</h2><p>${client?.name || "Unknown client"} · ${client?.phone || "No phone"} · ${selected.location || "Location not recorded"}</p></div><i class="priority ${selected.priority.toLowerCase()}">${selected.priority} priority</i></div>
+  ${selected ? `<article class="panel claim-detail"><div class="claim-detail-heading"><div><small class="eyebrow">${selected.id} · ${selected.policyId.toUpperCase()}</small><h2>${escapeHtml(selected.type)}</h2><p>${escapeHtml(client?.name || "Unknown client")} · ${escapeHtml(selected.contactPhone || client?.phone || "No phone")} · ${escapeHtml(selected.location || "Location not recorded")}</p>${selected.contactEmail ? `<p class="claim-contact">Claim contact: ${escapeHtml(selected.contactName || client?.name || "")} · ${escapeHtml(selected.contactEmail)}</p>` : ""}</div><i class="priority ${selected.priority.toLowerCase()}">${escapeHtml(selected.priority)} priority</i></div>
     <div class="claim-timeline">${["FNOL", "Triage", "Investigation", "Assessment", "Payment"].map((step, i) => `<div class="${i <= Math.max(0, ["New","Triage","Investigation","Assessment","Payment review","Closed"].indexOf(selected.status)) ? "done" : ""}"><i></i><span>${step}</span></div>`).join("")}</div>
     <div class="claim-facts"><div><small>Loss date</small><strong>${fmtDate(selected.lossDate)}</strong></div><div><small>Reported</small><strong>${fmtDate(selected.reported)}</strong></div><div><small>Reserve</small><strong>${fmtKES(selected.reserve)}</strong></div><div><small>Paid to date</small><strong>${fmtKES(selected.paid)}</strong></div><div><small>Outstanding</small><strong>${fmtKES(Math.max(0, selected.reserve - selected.paid))}</strong></div></div>
     <p class="claim-description">${selected.description || "No incident details recorded."}</p>
@@ -586,7 +605,7 @@ function bindEvents() {
       const user = await signIn(data.email, data.password);
       state.assistantHistory=[]; state.assistantBusy=false;
       state.session = { ...user, role: user.role === "customer" ? "user" : "agent", authenticated: true };
-      await refreshWorkspace(); state.active = "dashboard"; state.loginOpen = false; state.notice = "Signed in to the workspace.";
+      await refreshWorkspace(); const claimId=new URL(globalThis.location.href).searchParams.get("claim"); if(claimId&&state.claims.some(claim=>claim.id===claimId)){state.selectedClaimId=claimId;state.active="claims";} else state.active = "dashboard"; state.loginOpen = false; state.notice = "Signed in to the workspace.";
       connectLiveEvents(); render();
     } catch (error) { state.notice = error.message; render(); }
   });
@@ -594,10 +613,16 @@ function bindEvents() {
     try { await signOut(); liveEvents?.close(); liveEvents = null; setCsrfToken(""); state.assistantHistory=[]; state.assistantBusy=false; state.session.authenticated = false; state.active = "dashboard"; state.notice = "Signed out."; render(); }
     catch (error) { state.notice = error.message; render(); }
   }));
+  document.querySelector("[data-enable-notifications]")?.addEventListener("click", async () => {
+    try { await Notification.requestPermission(); if (Notification.permission === "granted") { state.notice = "Claim alerts enabled for this device."; connectLiveEvents(); } else state.notice = "Enable notifications in your browser site settings to continue."; }
+    catch { state.notice = "The browser could not enable notifications. Check this site's browser permissions."; }
+    render();
+  });
   document.querySelectorAll("[data-login-close]").forEach((el) => el.addEventListener("click", () => { state.loginOpen = false; render(); }));
   document.querySelectorAll("[data-assistant-toggle]").forEach((el) => el.addEventListener("click", () => { state.assistantOpen = !state.assistantOpen; render(); }));
   document.querySelectorAll("[data-assistant-open-tab]").forEach((el) => el.addEventListener("click", () => { state.assistantOpen = true; state.assistantTab = el.dataset.assistantOpenTab; render(); }));
   document.querySelectorAll("[data-assistant-tab]").forEach((el) => el.addEventListener("click", () => { state.assistantTab = el.dataset.assistantTab; render(); }));
+  document.querySelector("[data-assistant-home]")?.addEventListener("click", () => { state.assistantTab = "choices"; render(); });
   document.querySelectorAll("[data-chat-user]").forEach((el) => el.addEventListener("change", async () => { state.selectedChatUserId = el.value; try { state.chatMessages=(await apiRequest(`/api/chat/messages?customerId=${encodeURIComponent(el.value)}`)).messages; render(); } catch(error) { state.notice=error.message; render(); } }));
   document.querySelectorAll("[data-chat-agent], [data-assigned-agent]").forEach((el) => el.addEventListener("change", async () => { try { await apiRequest("/api/me/agent",{method:"PATCH",body:{agentId:el.value}}); await refreshWorkspace(); state.notice=`Your agent is now ${state.agents.find((item)=>item.id===el.value)?.name||"updated"}.`; } catch(error) { state.notice=error.message; } render(); }));
   document.querySelector(".assistant-ai-form")?.addEventListener("submit", async (event) => { event.preventDefault(); const input=new FormData(event.currentTarget).get("message"); const message=String(input||"").trim(); if(!message)return; state.assistantHistory.push({role:"user",content:message}); state.assistantBusy=true; render(); try { const result=await apiRequest("/api/assistant",{method:"POST",body:{message,history:state.assistantHistory.slice(-13,-1)}}); state.assistantHistory.push({role:"assistant",content:result.reply}); } catch(error) { state.assistantHistory.push({role:"assistant",content:error.message}); } finally { state.assistantBusy=false; render(); } });
@@ -608,7 +633,7 @@ function bindEvents() {
   });
   document.querySelector(".user-claim-form")?.addEventListener("submit", (event) => {
     event.preventDefault(); const data = Object.fromEntries(new FormData(event.currentTarget));
-    saveBackendAction("/api/claims",{policyId:data.policyId,type:data.type,lossDate:data.lossDate,location:data.location,description:data.description},"Claim notice submitted.");
+    saveBackendAction("/api/claims",{policyId:data.policyId,type:data.type,lossDate:data.lossDate,location:data.location,description:data.description,contactName:data.contactName,contactPhone:data.contactPhone,contactEmail:data.contactEmail},"Claim notice submitted. Your assigned agent has been alerted.");
   });
   document.querySelectorAll("[data-open-claim]").forEach((el) => el.addEventListener("click", () => {
     const update = state.claimUpdates.find((item) => item.claimId === el.dataset.openClaim); if (update) update.read = true;

@@ -13,7 +13,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
 endobj
 5 0 obj
-<< /Length 2679 >>
+<< /Length 2707 >>
 stream
 BT
 /F1 10 Tf
@@ -72,11 +72,11 @@ T*
 T*
 (- Customer delivery: optional Twilio SMS/WhatsApp and Resend email integrations.) Tj
 T*
-(- AI: optional server-side OpenAI Responses API client. No API key is sent to the) Tj
+(- AI: optional server-side OpenAI Responses API client for customer general guidance and) Tj
 T*
-(  browser. Requests use `store: false`; the assistant is limited to staff workflow) Tj
+(  staff workflow help. No API key is sent to the browser. Requests use `store: false`;) Tj
 T*
-(  guidance and requires human review.) Tj
+(  the assistant cannot make policy or claim decisions.) Tj
 T*
 (- Deployment: Docker and Docker Compose with persistent SQLite and upload storage.) Tj
 T*
@@ -114,7 +114,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
 endobj
 7 0 obj
-<< /Length 2936 >>
+<< /Length 3091 >>
 stream
 BT
 /F1 10 Tf
@@ -190,13 +190,49 @@ T*
 T*
 (  history, claim updates, and same-origin live event refresh.) Tj
 T*
+(- Customer claim intake requires policy, incident type/date/location/details, and) Tj
+T*
+(  contact name/phone/email. Contact details are stored as a claim-time snapshot and) Tj
+T*
+(  shown in the assigned agent's claim view.) Tj
+T*
+(- The Help panel offers customers ?Get help with AI? and ?Chat with Real Agent?; agent) Tj
+T*
+(  accounts get ?Chat with AI?. Notification feeds remain on the dedicated Notifications) Tj
+T*
+(  screen, outside Help.) Tj
+T*
+(- Agent accounts must grant browser notification permission before entering the) Tj
+T*
+(  workspace. Assigned agents receive operating-system browser notifications for new) Tj
+T*
+(  claims while the workspace is open; opening an alert takes the agent to the submitted) Tj
+T*
+(  claim.) Tj
+T*
+ET
+BT /F1 8 Tf 500 28 Td (Page 2 of 4) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 9 0 R >>
+endobj
+9 0 obj
+<< /Length 2820 >>
+stream
+BT
+/F1 10 Tf
+55 790 Td
+14 TL
 (- Optional SMS, WhatsApp, and email delivery. External credentials are only read from) Tj
 T*
 (  backend environment variables.) Tj
 T*
-(- Optional OpenAI Responses API assistant for staff. The assistant does not determine) Tj
+(- Optional OpenAI Responses API assistant for customers and staff. Customer answers are) Tj
 T*
-(  liability, coverage, medical matters, fraud, legal outcomes, or claim payments.) Tj
+(  general guidance; the assistant does not determine liability, coverage, medical) Tj
+T*
+(  matters, fraud, legal outcomes, or claim payments.) Tj
 T*
 (- SQLite-backed integration outbox with retries and HMAC-verified webhook endpoint) Tj
 T*
@@ -208,20 +244,6 @@ T*
 T*
 T*
 T*
-ET
-BT /F1 8 Tf 500 28 Td (Page 2 of 4) Tj ET
-endstream
-endobj
-8 0 obj
-<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 9 0 R >>
-endobj
-9 0 obj
-<< /Length 2800 >>
-stream
-BT
-/F1 10 Tf
-55 790 Td
-14 TL
 (Claims platform references and integration boundary) Tj
 T*
 T*
@@ -287,6 +309,20 @@ T*
 (API groups) Tj
 T*
 T*
+ET
+BT /F1 8 Tf 500 28 Td (Page 3 of 4) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 11 0 R >>
+endobj
+11 0 obj
+<< /Length 2477 >>
+stream
+BT
+/F1 10 Tf
+55 790 Td
+14 TL
 T*
 (- `/api/auth/*`: session status, sign-in, sign-out, password change, administrator) Tj
 T*
@@ -308,25 +344,13 @@ T*
 T*
 (  `/api/reports/summary`: operational tools.) Tj
 T*
-ET
-BT /F1 8 Tf 500 28 Td (Page 3 of 4) Tj ET
-endstream
-endobj
-10 0 obj
-<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 11 0 R >>
-endobj
-11 0 obj
-<< /Length 1590 >>
-stream
-BT
-/F1 10 Tf
-55 790 Td
-14 TL
 (- `/api/admin/users`, `/api/settings`, `/api/integrations`: administrator controls.) Tj
 T*
 (- `/api/claims/:id/documents`: authenticated evidence upload and download.) Tj
 T*
-(- `/api/assistant`: optional staff-only OpenAI Responses endpoint.) Tj
+(- `/api/assistant`: optional customer and staff OpenAI Responses endpoint with role-) Tj
+T*
+(  specific guidance.) Tj
 T*
 (- `/api/integrations/:provider/webhook`: HMAC-authenticated provider event receiver.) Tj
 T*
@@ -366,6 +390,12 @@ T*
 T*
 (  signed webhook support, and Docker deployment configuration.) Tj
 T*
+(- Added role-specific Help chat options, customer AI access, required claim) Tj
+T*
+(  contact/intake fields, compulsory agent notification permission, and claim-linked) Tj
+T*
+(  browser alerts.) Tj
+T*
 ET
 BT /F1 8 Tf 500 28 Td (Page 4 of 4) Tj ET
 endstream
@@ -378,14 +408,14 @@ xref
 0000000140 00000 n 
 0000000237 00000 n 
 0000000363 00000 n 
-0000003094 00000 n 
-0000003220 00000 n 
-0000006208 00000 n 
-0000006334 00000 n 
-0000009186 00000 n 
-0000009314 00000 n 
+0000003122 00000 n 
+0000003248 00000 n 
+0000006391 00000 n 
+0000006517 00000 n 
+0000009389 00000 n 
+0000009517 00000 n 
 trailer
 << /Size 12 /Root 1 0 R >>
 startxref
-10957
+12047
 %%EOF

@@ -1,4 +1,4 @@
-const CACHE_NAME = "bizyako-shell-v2";
+const CACHE_NAME = "bizyako-shell-v3";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -29,4 +29,14 @@ self.addEventListener("fetch", (event) => {
   const shell = APP_SHELL.map((path) => new URL(path, self.location.href).pathname);
   if (!shell.includes(url.pathname)) return;
   event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+    const existing = clients.find((client) => new URL(client.url).origin === self.location.origin);
+    const target = new URL(event.notification.data?.url || "./", self.location.href).href;
+    if (existing) return existing.navigate(target).then(() => existing.focus());
+    return self.clients.openWindow(target);
+  }));
 });

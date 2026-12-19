@@ -47,4 +47,6 @@ The repository can serve the complete app and API from a persistent Node.js host
 
 Production startup does not insert demo customers, claims, leads, or tasks. The first admin bootstrap creates an account for a neutral workspace profile. Passwords are hashed with scrypt. Sessions use HttpOnly cookies, CSRF validation, origin checks, expiry, and failed-login throttling. Claim evidence has a 10 MB size limit and remains behind authenticated download routes. Service-worker caching excludes API and PDF responses so account data and claim records are not stored in the browser cache.
 
+Agent accounts must allow browser notifications before entering the workspace. New claim alerts are delivered to the assigned agent through the live application connection and displayed as browser notifications on the device where the workspace is open. This implementation does not send Web Push while the browser or app is closed. Customer claim submission requires incident details and contact information; the contact values are stored with that claim and visible to its assigned agent.
+
 See [Project Changes](PROJECT_CHANGES.md) and [Project Updates PDF](Project%20Updates.pdf) for the implemented feature and module inventory.

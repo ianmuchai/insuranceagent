@@ -13,7 +13,7 @@ Responsive insurance operations workspace for staff and policyholders. The appli
 - Realtime: same-origin Server-Sent Events for claim and chat changes.
 - File storage: private local claim-document storage with MIME allowlist, file-signature checks, 10 MB upload limit, SHA-256 records, and authenticated download routes.
 - Customer delivery: optional Twilio SMS/WhatsApp and Resend email integrations.
-- AI: optional server-side OpenAI Responses API client. No API key is sent to the browser. Requests use `store: false`; the assistant is limited to staff workflow guidance and requires human review.
+- AI: optional server-side OpenAI Responses API client for customer general guidance and staff workflow help. No API key is sent to the browser. Requests use `store: false`; the assistant cannot make policy or claim decisions.
 - Deployment: Docker and Docker Compose with persistent SQLite and upload storage. Node.js 24 or later is required.
 - PWA: Web App Manifest, application icons, and a service worker shell cache.
 
@@ -42,8 +42,11 @@ Responsive insurance operations workspace for staff and policyholders. The appli
 - Persistent customer and policy records, customer agent assignment, leads, claim notices, claim lifecycle updates, claim history, tasks, commission records, and application settings.
 - Claim evidence uploads for PDF, JPEG, PNG, and WebP with private downloads restricted to the assigned customer, their account, or an authorized staff account.
 - Database-backed chat threads, notifications, notification review state, delivery history, claim updates, and same-origin live event refresh.
+- Customer claim intake requires policy, incident type/date/location/details, and contact name/phone/email. Contact details are stored as a claim-time snapshot and shown in the assigned agent's claim view.
+- The Help panel offers customers “Get help with AI” and “Chat with Real Agent”; agent accounts get “Chat with AI”. Notification feeds remain on the dedicated Notifications screen, outside Help.
+- Agent accounts must grant browser notification permission before entering the workspace. Assigned agents receive operating-system browser notifications for new claims while the workspace is open; opening an alert takes the agent to the submitted claim.
 - Optional SMS, WhatsApp, and email delivery. External credentials are only read from backend environment variables.
-- Optional OpenAI Responses API assistant for staff. The assistant does not determine liability, coverage, medical matters, fraud, legal outcomes, or claim payments.
+- Optional OpenAI Responses API assistant for customers and staff. Customer answers are general guidance; the assistant does not determine liability, coverage, medical matters, fraud, legal outcomes, or claim payments.
 - SQLite-backed integration outbox with retries and HMAC-verified webhook endpoint support.
 - Development uses sample records. Production mode creates a clean workspace and does not insert demo customer, lead, claim, or task records.
 
@@ -73,7 +76,7 @@ A production deployment requires a persistent-volume Node host. Static-only host
 - `/api/tasks`, `/api/commissions`, `/api/renewals`, `/api/quotes/compare`, `/api/reports/summary`: operational tools.
 - `/api/admin/users`, `/api/settings`, `/api/integrations`: administrator controls.
 - `/api/claims/:id/documents`: authenticated evidence upload and download.
-- `/api/assistant`: optional staff-only OpenAI Responses endpoint.
+- `/api/assistant`: optional customer and staff OpenAI Responses endpoint with role-specific guidance.
 - `/api/integrations/:provider/webhook`: HMAC-authenticated provider event receiver.
 
 ## Change history
@@ -84,3 +87,4 @@ A production deployment requires a persistent-volume Node host. Static-only host
 - Added authenticated Node.js APIs, SQLite persistence, account administration, role-scoped access, audit and claim history, CSRF checks, session lockout, and live event delivery.
 - Replaced browser-only claims, chat, notifications, profile, lead, task, commission, and settings writes with backend operations.
 - Added secure claim file upload/download, customer agent assignment, SMS/email delivery adapters, OpenAI Responses API integration, configurable claims-system outbox and signed webhook support, and Docker deployment configuration.
+- Added role-specific Help chat options, customer AI access, required claim contact/intake fields, compulsory agent notification permission, and claim-linked browser alerts.

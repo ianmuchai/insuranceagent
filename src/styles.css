@@ -1684,4 +1684,20 @@ body { font-family:Inter,"Segoe UI",Roboto,Arial,sans-serif; font-size:13px; col
 .document-link { display:block; margin-top:7px; color:#125a9d; font-size:11px; }
 .notification-card.reviewed { opacity:.66; }
 .notification-card button:disabled { cursor:default; }
+.assistant-head-actions { display:flex; align-items:center; gap:8px; }
+.assistant-head-actions .assistant-back { width:auto; padding:0 9px; font-size:11px; }
+.assistant-choices { display:grid; align-content:start; gap:10px; padding:16px; }
+.assistant-choice { display:grid; grid-template-columns:42px 1fr; align-items:center; column-gap:11px; width:100%; min-height:74px; padding:11px; border:1px solid #dce4ed; background:#fff; color:var(--ink); text-align:left; cursor:pointer; }
+.assistant-choice:hover { border-color:#1689d5; background:#f5faff; }
+.assistant-choice > span { display:grid; grid-row:span 2; place-items:center; width:40px; height:40px; background:#eaf4fc; color:#125a9d; }
+.assistant-choice svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.assistant-choice strong { font-size:12px; }
+.assistant-choice small { color:var(--muted); font-size:10px; }
+.notification-gate { display:grid; place-items:center; min-height:100dvh; padding:24px; background:#f3f6f9; }
+.notification-gate section { width:min(520px,100%); padding:32px; border:1px solid var(--line); background:#fff; box-shadow:0 14px 40px rgba(16,37,63,.1); }
+.notification-gate h1 { margin:9px 0; color:var(--ink); font-size:24px; }
+.notification-gate p { color:var(--muted); font-size:13px; line-height:1.6; }
+.notification-gate-error { padding:12px; border-left:3px solid #c24444; background:#fff5f5; color:#842e2e !important; }
+.notification-gate-logout { display:block; margin-top:18px; padding:8px 0; border:0; background:transparent; color:var(--muted); cursor:pointer; }
+.claim-contact { margin-top:5px !important; color:#45546a !important; font-size:12px; }
 @media(max-width:620px) { .agent-form,.client-form,.account-form,.policy-form { grid-template-columns:minmax(0,1fr); } }

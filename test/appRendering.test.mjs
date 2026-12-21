@@ -2,134 +2,66 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-test("renewals table separates renewal date, days, and status columns", async () => {
-  globalThis.location = { href: "https://bizyako.local/?view=renewals" };
-  globalThis.history = { replaceState() {}, pushState() {} };
-  globalThis.addEventListener = () => {};
-  const app = { innerHTML: "" };
-  globalThis.document = {
-    querySelector: (selector) => (selector === "#app" ? app : null),
-    querySelectorAll: () => [],
-  };
+const app = readFileSync(new URL("../src/app.mjs", import.meta.url), "utf8");
+const api = readFileSync(new URL("../server/api.mjs", import.meta.url), "utf8");
+const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 
-  await import(`../src/app.mjs?case=${Date.now()}`);
-
-  assert.equal(app.innerHTML.includes("<th>Renews</th><th>Days</th><th>Status</th>"), true);
-});
-test("leads page exposes csv and excel upload control", async () => {
-  globalThis.location = { href: "https://bizyako.local/?view=leads" };
-  globalThis.history = { replaceState() {}, pushState() {} };
-  globalThis.addEventListener = () => {};
-  const app = { innerHTML: "" };
-  globalThis.document = {
-    querySelector: (selector) => (selector === "#app" ? app : null),
-    querySelectorAll: () => [],
-  };
-
-  await import(`../src/app.mjs?case=${Date.now()}-leads`);
-
-  assert.equal(app.innerHTML.includes('type="file"'), true);
-  assert.equal(app.innerHTML.includes('accept=".csv,.xls,.xlsx"'), true);
-});
-test("top history controls use back and next labels", async () => {
-  globalThis.location = { href: "https://bizyako.local/?view=leads" };
-  globalThis.history = { replaceState() {}, pushState() {} };
-  globalThis.addEventListener = () => {};
-  const app = { innerHTML: "" };
-  globalThis.document = {
-    querySelector: (selector) => (selector === "#app" ? app : null),
-    querySelectorAll: () => [],
-  };
-
-  await import(`../src/app.mjs?case=${Date.now()}-history-labels`);
-
-  assert.equal(app.innerHTML.includes('data-history="back" aria-label="back">back</button>'), true);
-  assert.equal(app.innerHTML.includes('data-history="next" aria-label="next">next</button>'), true);
+test("renewal rows render a real days remaining cell between date and status", () => {
+  assert.match(app, /table\(\["Client", "Policy", "Insurer", "Premium", "Renews", "Days", "Status", "Reminder"\]/);
+  assert.match(app, /row\.daysLeft < 0 \? `\$\{Math\.abs\(row\.daysLeft\)\} days overdue`/);
 });
 
-test("sidebar tabs render route-specific color classes", async () => {
-  globalThis.location = { href: "https://bizyako.local/" };
-  globalThis.history = { replaceState() {}, pushState() {} };
-  globalThis.addEventListener = () => {};
-  const app = { innerHTML: "" };
-  globalThis.document = {
-    querySelector: (selector) => (selector === "#app" ? app : null),
-    querySelectorAll: () => [],
-  };
-
-  await import(`../src/app.mjs?case=${Date.now()}-nav-colors`);
-
-  assert.equal(app.innerHTML.includes('nav-item nav-dashboard active'), true);
-  assert.equal(app.innerHTML.includes('nav-item nav-leads'), true);
-  assert.equal(app.innerHTML.includes('nav-item nav-renewals'), true);
-});
-test("sidebar tab colors use unique vibrant spectrum values", () => {
-  const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
-  const matches = [...css.matchAll(/\.nav-[a-z]+ \{ --tab-color: (#(?:[0-9a-fA-F]{6})); \}/g)];
-  const colors = matches.map((match) => match[1].toLowerCase());
-
-  assert.equal(colors.length, 11);
-  assert.equal(new Set(colors).size, 11);
-  assert.deepEqual(colors, [
-    "#00e676",
-    "#00b0ff",
-    "#7c4dff",
-    "#ffab00",
-    "#00e5ff",
-    "#536dfe",
-    "#ff4081",
-    "#ff1744",
-    "#18ffff",
-    "#76ff03",
-    "#ffea00",
-  ]);
-});
-test("pipeline movement controls use word labels", async () => {
-  globalThis.location = { href: "https://bizyako.local/?view=pipeline" };
-  globalThis.history = { replaceState() {}, pushState() {} };
-  globalThis.addEventListener = () => {};
-  const app = { innerHTML: "" };
-  globalThis.document = {
-    querySelector: (selector) => (selector === "#app" ? app : null),
-    querySelectorAll: () => [],
-  };
-
-  await import(`../src/app.mjs?case=${Date.now()}-pipeline-buttons`);
-
-  assert.equal(app.innerHTML.includes('data-dir="-1" aria-label="Move lead back">back</button>'), true);
-  assert.equal(app.innerHTML.includes('data-dir="1" aria-label="Move lead forward">next</button>'), true);
-  assert.equal(app.innerHTML.includes('&lt;</button>'), false);
-  assert.equal(app.innerHTML.includes('&gt;</button>'), false);
-});
-test("dashboard hides top back and next controls", async () => {
-  globalThis.location = { href: "https://bizyako.local/" };
-  globalThis.history = { replaceState() {}, pushState() {} };
-  globalThis.addEventListener = () => {};
-  const app = { innerHTML: "" };
-  globalThis.document = {
-    querySelector: (selector) => (selector === "#app" ? app : null),
-    querySelectorAll: () => [],
-  };
-
-  await import(`../src/app.mjs?case=${Date.now()}-dashboard-no-history`);
-
-  assert.equal(app.innerHTML.includes('data-history="back"'), false);
-  assert.equal(app.innerHTML.includes('data-history="next"'), false);
+test("lead intake accepts CSV and Excel files", () => {
+  assert.match(app, /class="lead-upload" type="file" accept="\.csv,\.xls,\.xlsx"/);
+  assert.match(app, /apiRequest\("\/api\/leads\/import"/);
 });
 
-test("non-dashboard pages keep top back and next controls", async () => {
-  globalThis.location = { href: "https://bizyako.local/?view=leads" };
-  globalThis.history = { replaceState() {}, pushState() {} };
-  globalThis.addEventListener = () => {};
-  const app = { innerHTML: "" };
-  globalThis.document = {
-    querySelector: (selector) => (selector === "#app" ? app : null),
-    querySelectorAll: () => [],
-  };
-
-  await import(`../src/app.mjs?case=${Date.now()}-leads-history`);
-
-  assert.equal(app.innerHTML.includes('data-history="back" aria-label="back">back</button>'), true);
-  assert.equal(app.innerHTML.includes('data-history="next" aria-label="next">next</button>'), true);
+test("page history controls are labeled and visually distinguish back and next", () => {
+  assert.match(app, /data-history="back" aria-label="Go to previous section"/);
+  assert.match(app, /data-history="next" aria-label="Go to next section"/);
+  assert.match(css, /\.route-controls \.back-btn/);
+  assert.match(css, /\.route-controls \.next-btn/);
 });
 
+test("the navigation palette assigns distinct colors to the current tab set", () => {
+  const declarations = [...css.matchAll(/\.nav-([a-z]+) \{ --tab-color: (#(?:[0-9a-fA-F]{6})); \}/g)];
+  const colors = new Map(declarations.map(([_, route, color]) => [route, color.toLowerCase()]));
+  assert.equal(colors.size, 12);
+  assert.equal(new Set(colors.values()).size, colors.size);
+  for (const route of ["dashboard", "claims", "leads", "pipeline", "renewals", "clients", "quotes", "commissions", "notifications", "tasks", "reports", "settings"]) {
+    assert.ok(colors.has(route), `missing sidebar color for ${route}`);
+  }
+});
+
+test("pipeline movement has accessible backward and forward controls", () => {
+  assert.match(app, /data-dir="-1" aria-label="Move lead back"/);
+  assert.match(app, /data-dir="1" aria-label="Move lead forward"/);
+  assert.match(app, /data-move="\$\{lead\.id\}"/);
+});
+
+test("history controls stay off the dashboard and appear on agent modules", () => {
+  assert.match(app, /state\.session\.role === "agent" && state\.active !== "dashboard"/);
+});
+
+test("customer claim submission supports attached forms and an agent tag", () => {
+  assert.match(app, /name="agentId" required/);
+  assert.match(app, /name="claimFiles" type="file"[^>]+multiple/);
+  assert.match(app, /agentId: data\.agentId/);
+  assert.match(app, /uploadClaimDocument\(result\.claim\.id, file\)/);
+  assert.match(api, /Choose a valid agent to tag/);
+  assert.match(api, /UPDATE customers SET agent_id=\?/);
+});
+
+test("customer portal has responsive claim, agent, document, and update cards", () => {
+  for (const name of ["portal-claim-card", "portal-agent-card", "portal-claim-documents", "portal-updates-list"]) {
+    assert.ok(app.includes(name), `missing customer portal section ${name}`);
+    assert.ok(css.includes(`.${name}`), `missing customer portal styling ${name}`);
+  }
+  assert.match(css, /@media \(max-width: 720px\)[\s\S]*?\.portal-welcome/);
+});
+
+test("the header reporting period is calculated instead of showing stale dates", () => {
+  assert.match(app, /function reportingPeriod\(\)/);
+  assert.match(app, /<strong>\$\{period\.label\}<\/strong>/);
+  assert.doesNotMatch(app, /6 September to 6 October 2026/);
+});

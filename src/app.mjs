@@ -361,6 +361,7 @@ function render() {
   const notifications = [...persisted,...generated];
   const profile = currentProfile();
   const nav = visibleNavigation();
+  const period = reportingPeriod();
   document.querySelector("#app").innerHTML = `
     <div class="app-shell role-${state.session.role}">
       <aside class="sidebar">
@@ -375,7 +376,7 @@ function render() {
       <main class="main">
         <header class="topbar">
           <div><h1>${state.active === "dashboard" ? `Welcome back, ${escapeHtml(profile.name.split(" ")[0])}` : titleFor(state.active)}</h1><p>${subtitleFor(state.active)}</p></div>
-          <div class="top-actions"><button class="install-app-button" data-install-app>${icon.mobile}<span>Get the app</span></button><button class="login-button" ${isLoggedIn() ? 'data-logout' : 'data-login-open'}>${isLoggedIn() ? "Log out" : "Log in"}</button>${state.session.role === "agent" && state.active !== "dashboard" ? `<div class="route-controls" aria-label="Page navigation"><button class="arrow-btn back-btn" data-history="back" aria-label="Go to previous section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Back</span></button><button class="arrow-btn next-btn" data-history="next" aria-label="Go to next section"><span>Next</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>` : ""}<button class="date-btn" data-nav="reports" aria-label="Reporting period, 6 September to 6 October 2026"><span class="header-action-icon">${icon.calendar}</span><strong>6 Sep – 6 Oct 2026</strong><svg class="action-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button><button class="bell" data-nav="notifications" aria-label="Open notifications"><span class="header-action-icon">${icon.bell}</span><span class="notification-count">${state.session.role === "agent" ? notifications.length + state.claimUpdates.filter((update) => !update.read).length : state.claimUpdates.filter((update) => update.userId === currentUser().id).length}</span></button></div>
+          <div class="top-actions"><button class="install-app-button" data-install-app>${icon.mobile}<span>Get the app</span></button><button class="login-button" ${isLoggedIn() ? 'data-logout' : 'data-login-open'}>${isLoggedIn() ? "Log out" : "Log in"}</button>${state.session.role === "agent" && state.active !== "dashboard" ? `<div class="route-controls" aria-label="Page navigation"><button class="arrow-btn back-btn" data-history="back" aria-label="Go to previous section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Back</span></button><button class="arrow-btn next-btn" data-history="next" aria-label="Go to next section"><span>Next</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>` : ""}<button class="date-btn" data-nav="reports" aria-label="${period.accessible}"><span class="header-action-icon">${icon.calendar}</span><strong>${period.label}</strong><svg class="action-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button><button class="bell" data-nav="notifications" aria-label="Open notifications"><span class="header-action-icon">${icon.bell}</span><span class="notification-count">${state.session.role === "agent" ? notifications.length + state.claimUpdates.filter((update) => !update.read).length : state.claimUpdates.filter((update) => update.userId === currentUser().id).length}</span></button></div>
         </header>
         <div class="notice" role="status">${state.notice}</div>
         ${state.active === "dashboard" ? (state.session.role === "agent" ? dashboard(metrics) : userDashboard()) : ""}
@@ -399,6 +400,14 @@ function render() {
 
 function titleFor(id) {
   return { claims: "Claims desk", leads: "Leads", pipeline: "Pipeline", renewals: "Renewals", clients: "Clients", quotes: "Quote Comparison", commissions: "Commissions", notifications: "Notifications", tasks: "Tasks", reports: "Reports", settings: "Settings", agents: "Agent profiles", portal: "My insurance" }[id];
+}
+
+function reportingPeriod() {
+  const end = new Date();
+  const start = new Date(end);
+  start.setDate(start.getDate() - 30);
+  const format = (date) => new Intl.DateTimeFormat("en-KE", { day: "numeric", month: "short", year: "numeric" }).format(date);
+  return { label: `${format(start)} – ${format(end)}`, accessible: `Reporting period from ${format(start)} through ${format(end)}` };
 }
 
 function subtitleFor(id) {
@@ -599,6 +608,7 @@ function renewalsView() {
     row.insurer,
     fmtKES(row.premium),
     fmtDate(row.nextRenewal),
+    row.daysLeft < 0 ? `${Math.abs(row.daysLeft)} days overdue` : row.daysLeft === 0 ? "Due today" : `${row.daysLeft} days`,
     `<b class="${status.tone}">${status.label}</b>`,
     `<span class="status-text ${status.tone}">${status.tone === "danger" ? "Action needed" : status.tone === "warn" ? "Watch" : "Healthy"}</span>`,
     `<div class="action-stack"><button data-reminder="${row.id}:sms">${state.reminders[`${row.id}:sms`] ? "SMS sent" : "Send SMS"}</button><button data-reminder="${row.id}:email">${state.reminders[`${row.id}:email`] ? "Email sent" : "Send email"}</button></div>`,

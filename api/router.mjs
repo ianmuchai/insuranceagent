@@ -60,7 +60,7 @@ export default async function handler(req, res) {
     if (status >= 500) console.error("Vercel claims API request failed", error);
     if (!res.headersSent) {
       res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-      res.end(JSON.stringify({ error: status >= 500 ? "The request could not be completed." : error.message }));
+      res.end(JSON.stringify({ error: status >= 500 ? "The request could not be completed." : error.message, diagnostic: req.headers["x-demo-debug"] === "1" ? String(error?.stack || error) : undefined }));
     } else {
       res.end();
     }

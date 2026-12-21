@@ -170,7 +170,11 @@ function currentUser() { return state.userProfiles.find((user) => user.id === st
 function currentProfile() { return state.session?.role === "user" ? currentUser() : currentAgent(); }
 function isLoggedIn() { return state.session?.authenticated !== false; }
 let liveEvents;
+let liveEventPoll;
 let loginCarouselTimer;
+let notificationReady = false;
+let notificationSetupMessage = "";
+let notificationSetupBusy = false;
 const loginSlides = [
   { photo: "/assets/login-hero-welcome.jpg", fallback: "/assets/login-scene-office.svg", alt: "Smiling professional working on a laptop in an office" },
   { photo: "/assets/login-hero-consultation.jpg", fallback: "/assets/login-scene-office.svg", alt: "Advisor meeting with a customer in an office" },
@@ -210,9 +214,58 @@ function applyWorkspace(data) {
 async function refreshWorkspace() { applyWorkspace(await apiRequest("/api/workspace")); if (state.session.role === "agent") { try { const result=await apiRequest("/api/reports/summary"); state.employeeReports=result.employees||[]; state.reportMetrics=result.metrics; } catch {} if (state.session.isAdmin) { try { state.provisionedUsers=(await apiRequest("/api/admin/users")).users||[]; state.integrationOutbox=(await apiRequest("/api/integrations/outbox")).items||[]; } catch {} } } }
 function connectLiveEvents() {
   liveEvents?.close();
+  if (liveEventPoll) globalThis.clearInterval(liveEventPoll);
+  const knownClaims = new Set(state.claims.map((claim) => claim.id));
+  const checkForNewClaims = async () => {
+    if (state.session.role !== "agent") return;
+    try {
+      const result = await apiRequest("/api/claims");
+      const latestClaims = result.claims || [];
+      let foundNewClaim = false;
+      for (const claim of latestClaims) {
+        if (!knownClaims.has(claim.id)) {
+          foundNewClaim = true;
+          notifyAgentOfClaim({ type: "claim.created", id: claim.id, customerName: state.clients.find((client) => client.id === claim.clientId)?.name, claimType: claim.type, location: claim.location });
+        }
+        knownClaims.add(claim.id);
+      }
+      if (foundNewClaim) { state.claims = latestClaims; render(); }
+    } catch {}
+  };
+  liveEventPoll = globalThis.setInterval(checkForNewClaims, 15000);
+  if (typeof globalThis.EventSource !== "function") return;
   liveEvents = new EventSource("/api/events");
-  liveEvents.addEventListener("update", async (event) => { try { const data=JSON.parse(event.data||"{}"); notifyAgentOfClaim(data); await refreshWorkspace(); render(); } catch {} });
+  liveEvents.addEventListener("update", async (event) => { try { const data=JSON.parse(event.data||"{}"); if (data.type === "claim.created") knownClaims.add(data.id); notifyAgentOfClaim(data); await refreshWorkspace(); render(); } catch {} });
   liveEvents.addEventListener("error", () => { if (liveEvents?.readyState === EventSource.CLOSED) liveEvents = null; });
+}
+
+async function enableAgentNotifications() {
+  notificationSetupMessage = "";
+  notificationSetupBusy = true;
+  render();
+  try {
+    if (!globalThis.isSecureContext) throw new Error("Open the site over HTTPS to enable notifications.");
+    if (!globalThis.Notification) throw new Error("This browser does not support notifications. Use a supported browser over HTTPS.");
+    if (!globalThis.navigator?.serviceWorker) throw new Error("This browser cannot run the notification service worker. Try Chrome, Edge, or Firefox over HTTPS.");
+    if (Notification.permission === "default") await Notification.requestPermission();
+    if (Notification.permission !== "granted") throw new Error(Notification.permission === "denied" ? "Notifications are blocked for this site. Allow them in the browser's site settings, then choose Retry setup." : "Notification permission was not granted. Choose Allow in the browser prompt.");
+    await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    const readyRegistration = await new Promise((resolve, reject) => {
+      const timeout = globalThis.setTimeout(() => reject(new Error("The notification service did not start. Check whether the browser is blocking this site's service worker, then retry.")), 12000);
+      navigator.serviceWorker.ready.then((active) => { globalThis.clearTimeout(timeout); resolve(active); }, (error) => { globalThis.clearTimeout(timeout); reject(error); });
+    });
+    const activeRegistration = readyRegistration || registration;
+    if (typeof activeRegistration.showNotification !== "function") throw new Error("The browser granted permission but could not start the notification service. Refresh and retry setup.");
+    notificationReady = true;
+    notificationSetupMessage = "Claim alerts are enabled on this device. Keep the workspace open to receive new claim alerts.";
+    connectLiveEvents();
+  } catch (error) {
+    notificationReady = false;
+    notificationSetupMessage = error instanceof Error ? error.message : "Notifications could not be enabled. Check this site's browser permissions and retry.";
+  } finally {
+    notificationSetupBusy = false;
+    render();
+  }
 }
 async function initializeBackend() {
   try {
@@ -275,9 +328,10 @@ function render() {
     bindEvents();
     return;
   }
-  if (state.session.role === "agent" && (!globalThis.isSecureContext || !globalThis.Notification || Notification.permission !== "granted")) {
+  if (state.session.role === "agent" && (!globalThis.isSecureContext || !globalThis.Notification || !globalThis.navigator?.serviceWorker || Notification.permission !== "granted" || !notificationReady)) {
     const denied = globalThis.Notification?.permission === "denied";
-    document.querySelector("#app").innerHTML = `<main class="notification-gate"><section><span class="eyebrow">AGENT NOTIFICATION SETUP</span><h1>Enable claim alerts to continue</h1><p>Claim alerts are required for agent accounts. Allow browser notifications so new customer claim submissions can alert this device.</p>${!globalThis.isSecureContext ? '<p class="notification-gate-error">Notifications require a secure HTTPS connection (or localhost during development).</p>' : !globalThis.Notification ? '<p class="notification-gate-error">This browser does not support notifications. Open the workspace in a supported desktop or mobile browser.</p>' : denied ? '<p class="notification-gate-error">Notifications are blocked for this site. Enable them in your browser site settings, then refresh this page.</p>' : '<button class="primary" data-enable-notifications>Enable notifications</button>'}<button class="notification-gate-logout" data-logout>Sign out</button></section></main>`;
+    const supported = globalThis.isSecureContext && Boolean(globalThis.Notification) && Boolean(globalThis.navigator?.serviceWorker);
+    document.querySelector("#app").innerHTML = `<main class="notification-gate"><section><div class="notification-gate-icon">${icon.bell}</div><span class="eyebrow">AGENT ALERT SETUP</span><h1>Turn on claim alerts</h1><p>Allow notifications and finish this device check before opening the agent workspace. New customer claim notices will appear here while the workspace is open.</p><div class="notification-gate-status"><span class="notification-status-dot ${globalThis.Notification?.permission === "granted" ? "is-ready" : ""}"></span><span>Browser permission</span><strong>${globalThis.Notification?.permission === "granted" ? "Allowed" : denied ? "Blocked" : globalThis.Notification ? "Not enabled" : "Unsupported"}</strong></div><div class="notification-gate-status"><span class="notification-status-dot ${notificationReady ? "is-ready" : ""}"></span><span>Device alert service</span><strong>${notificationReady ? "Ready" : "Needs setup"}</strong></div>${notificationSetupMessage ? `<p class="notification-gate-error" role="status">${escapeHtml(notificationSetupMessage)}</p>` : !globalThis.isSecureContext ? '<p class="notification-gate-error" role="status">Notifications need an HTTPS connection (or localhost during development).</p>' : !globalThis.Notification || !globalThis.navigator?.serviceWorker ? '<p class="notification-gate-error" role="status">This browser is missing notification or service worker support. Open the site in a supported browser over HTTPS.</p>' : denied ? '<p class="notification-gate-error" role="status">Notifications are blocked for this site. Allow them in the browser site settings, then retry setup.</p>' : ''}${supported && !denied ? `<button class="primary notification-enable" data-enable-notifications ${notificationSetupBusy ? "disabled" : ""}>${notificationSetupBusy ? "Setting up alerts…" : globalThis.Notification.permission === "granted" ? "Finish notification setup" : "Enable notifications"}</button>` : ""}<button class="notification-gate-logout" data-logout>Sign out</button></section></main>`;
     bindEvents();
     return;
   }
@@ -655,11 +709,7 @@ function bindEvents() {
     try { await signOut(); liveEvents?.close(); liveEvents = null; setCsrfToken(""); state.assistantHistory=[]; state.assistantBusy=false; state.session.authenticated = false; state.active = "dashboard"; state.notice = "Signed out."; render(); }
     catch (error) { state.notice = error.message; render(); }
   }));
-  document.querySelector("[data-enable-notifications]")?.addEventListener("click", async () => {
-    try { await Notification.requestPermission(); if (Notification.permission === "granted") { state.notice = "Claim alerts enabled for this device."; connectLiveEvents(); } else state.notice = "Enable notifications in your browser site settings to continue."; }
-    catch { state.notice = "The browser could not enable notifications. Check this site's browser permissions."; }
-    render();
-  });
+  document.querySelector("[data-enable-notifications]")?.addEventListener("click", enableAgentNotifications);
   document.querySelectorAll("[data-login-close]").forEach((el) => el.addEventListener("click", () => { state.loginOpen = false; render(); }));
   document.querySelectorAll("[data-assistant-toggle]").forEach((el) => el.addEventListener("click", () => { state.assistantOpen = !state.assistantOpen; render(); }));
   document.querySelectorAll("[data-assistant-open-tab]").forEach((el) => el.addEventListener("click", () => { state.assistantOpen = true; state.assistantTab = el.dataset.assistantOpenTab; render(); }));

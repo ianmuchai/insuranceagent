@@ -51,13 +51,15 @@ Set credentials in the hosting provider's encrypted environment settings. Do not
 
 Provider adapters use a generic bearer-token HTTP request and generic HMAC webhook format. The listed claims vendors have different tenant configurations, authentication methods, data contracts, and webhook signatures. A live vendor connection requires customer credentials and a vendor-approved field mapping. Gartner Peer Insights remains a reference entry. Quote comparisons use estimate data and do not retrieve live insurer pricing.
 
-## Hosting note
+## Online demo on Vercel
 
-The repository includes a Render blueprint (`render.yaml`) for the Docker backend, with a persistent disk for SQLite and uploaded claim evidence. Deploy the blueprint from this repository, set `APP_ORIGIN` to the exact production Vercel site origin (for example, `https://your-project.vercel.app`), and wait for `/api/health` to report `status: ok` and `database: true`.
+The Vercel deployment serves the frontend and API from the same project. The API is implemented in `api/[...route].mjs`; it seeds demo accounts and sample records automatically, so sign-in does not require `BACKEND_URL`, a Render service, or dashboard environment variables. Use the demo accounts and shared password `DemoPass123!` on the login page.
 
-Set the Vercel project environment variable `BACKEND_URL` to the backend's HTTPS origin only (for example, `https://bizyako-claims-backend.onrender.com`) and redeploy. `vercel.json` routes `/api/*` requests through the Vercel function in `api/proxy.mjs`, preserving session cookies and CSRF checks on the application domain. Without a running backend and `BACKEND_URL`, sign-in and other API features remain unavailable. Do not use an ephemeral filesystem or multiple SQLite replicas for this backend.
+This Vercel setup is for online demonstrations. It stores SQLite data under the function's temporary `/tmp` directory, so claims, sessions, and messages can reset when Vercel replaces a function instance. It is not durable storage for production or dependable cross-instance collaboration. The Node/Docker deployment below uses a persistent data volume for those needs.
 
-Production does not create demo accounts. After the backend is live, run `npm run setup-admin` in a secure shell attached to the backend's persistent disk and create the initial administrator. Create customer and staff accounts from Settings after signing in. Never use the development demo password in production.
+## Persistent production hosting
+
+The repository includes a Render blueprint (`render.yaml`) for the Docker backend with a persistent disk for SQLite and uploaded claim evidence. Configure `APP_ORIGIN` to the exact public app origin and create the first administrator with `npm run setup-admin` on the persistent backend. Do not use demo accounts or the shared demo password for production.
 
 ## Data and security
 

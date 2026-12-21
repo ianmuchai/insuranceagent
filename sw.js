@@ -1,9 +1,9 @@
-const CACHE_NAME = "bizyako-shell-v13";
+const CACHE_NAME = "bizyako-shell-v14";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./src/styles.css?v=notifications-setup-1",
-  "./src/app.mjs?v=notifications-setup-1",
+  "./src/styles.css?v=customer-claims-uploads-1",
+  "./src/app.mjs?v=customer-claims-uploads-1",
   "./src/api.mjs",
   "./src/insuranceCore.mjs",
   "./manifest.webmanifest",

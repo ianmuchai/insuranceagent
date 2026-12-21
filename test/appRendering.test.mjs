@@ -60,6 +60,18 @@ test("customer portal has responsive claim, agent, document, and update cards", 
   assert.match(css, /@media \(max-width: 720px\)[\s\S]*?\.portal-welcome/);
 });
 
+test("customer dashboard welcome banner is independent from claim portal layout", () => {
+  assert.match(app, /<section class="user-dashboard-welcome">/);
+  assert.match(css, /\.user-dashboard-welcome \{ display:flex/);
+  assert.match(css, /@media \(max-width:720px\)[\s\S]*?\.user-dashboard-welcome/);
+});
+
+test("agents restore notification service when returning to an already authorized device", () => {
+  assert.match(app, /async function restoreAgentNotificationSetup\(\)/);
+  assert.match(app, /await restoreAgentNotificationSetup\(\); await refreshWorkspace\(\)/);
+  assert.match(app, /navigator\.serviceWorker\.ready/);
+});
+
 test("the header reporting period is calculated instead of showing stale dates", () => {
   assert.match(app, /function reportingPeriod\(\)/);
   assert.match(app, /<strong>\$\{period\.label\}<\/strong>/);

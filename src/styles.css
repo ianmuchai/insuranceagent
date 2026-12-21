@@ -2100,3 +2100,14 @@ body { font-family:Inter,"Segoe UI",Roboto,Arial,sans-serif; font-size:13px; col
   .login-card-brand .auth-brand-mark { width:40px;height:40px; }
   .login-card h1 { font-size:22px; }
 }
+
+/* Customer dashboard welcome banner: separate from the claim portal banner. */
+.user-dashboard-welcome { display:flex; align-items:center; justify-content:space-between; gap:20px; margin-bottom:14px; padding:20px; border:1px solid #dbe6f0; background:linear-gradient(105deg,#fff 4%,#f3f8fd 100%); }
+.user-dashboard-welcome > div { min-width:0; }
+.user-dashboard-welcome h2 { margin:5px 0; color:#14243a; font-size:20px; letter-spacing:-.025em; }
+.user-dashboard-welcome p { margin:0; color:#63748a; font-size:12px; line-height:1.5; }
+.user-dashboard-welcome > button { flex:0 0 auto; min-height:40px; padding:0 16px; }
+@media (max-width:720px) {
+  .user-dashboard-welcome { align-items:stretch; flex-direction:column; gap:12px; padding:15px; }
+  .user-dashboard-welcome > button { width:100%; }
+}

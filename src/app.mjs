@@ -282,13 +282,24 @@ async function enableAgentNotifications() {
     render();
   }
 }
+async function restoreAgentNotificationSetup() {
+  if (state.session.role !== "agent" || !globalThis.isSecureContext || !globalThis.Notification || Notification.permission !== "granted" || !globalThis.navigator?.serviceWorker) return;
+  try {
+    await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    const registration = await navigator.serviceWorker.ready;
+    notificationReady = typeof registration.showNotification === "function";
+    if (notificationReady) connectLiveEvents();
+  } catch {
+    notificationReady = false;
+  }
+}
 async function initializeBackend() {
   try {
     const health = await apiRequest("/api/health"); state.backendError = ""; state.demoAccess = health.demoAccess || null;
     const user = await restoreSession();
     if (!user) { state.session.authenticated = false; state.loginOpen = true; render(); return; }
     state.session = { ...user, role: user.role === "customer" ? "user" : "agent", authenticated: true };
-    await refreshWorkspace(); const claimId=new URL(globalThis.location.href).searchParams.get("claim"); if(claimId&&state.claims.some(claim=>claim.id===claimId)){state.selectedClaimId=claimId;state.active="claims";} state.loginOpen = false; state.notice = "Connected to the secure workspace."; connectLiveEvents();
+    await restoreAgentNotificationSetup(); await refreshWorkspace(); const claimId=new URL(globalThis.location.href).searchParams.get("claim"); if(claimId&&state.claims.some(claim=>claim.id===claimId)){state.selectedClaimId=claimId;state.active="claims";} state.loginOpen = false; state.notice = "Connected to the secure workspace."; connectLiveEvents();
   } catch (error) {
     state.session.authenticated = false; state.loginOpen = true;
     state.backendError = error instanceof Error ? error.message : "The claims server could not be reached. Check the backend deployment and its /api route.";
@@ -480,7 +491,7 @@ function userDashboard() {
   const person = state.clients.find((client) => client.id === currentUser().id) || state.clients[0];
   const agent = state.agents.find((item) => item.id === currentUser().agentId) || state.agents[0];
   const claims = state.claims.filter((claim) => claim.clientId === person.id);
-  return `<section class="portal-welcome"><div><span class="eyebrow">YOUR INSURANCE SPACE</span><h2>Welcome, ${person.name.split(" ")[0]}</h2><p>View your cover, report a claim, or contact your assigned agent.</p></div><button class="primary" data-nav="portal">Open my insurance</button></section><section class="stats-grid portal-stats"><article class="stat-card"><small>Active policies</small><strong>${person.policies.length}</strong><span>Cover in your account</span></article><article class="stat-card"><small>Claims in progress</small><strong>${claims.filter((claim) => claim.status !== "Closed").length}</strong><span>Track claim updates</span></article><article class="stat-card"><small>Your agent</small><strong class="agent-stat-name">${agent.name}</strong><span>${agent.specialty}</span></article></section><section class="dashboard-grid"><article class="panel"><div class="panel-title">My policies</div>${table(["Cover", "Provider", "Renewal"], person.policies.map((policy) => [policy.type, policy.insurer, fmtDate(policy.nextRenewal)]))}</article><article class="panel"><div class="panel-title">Assigned agent</div><div class="agent-summary"><div class="avatar">${agent.name.charAt(0)}</div><div><strong>${agent.name}</strong><span>${agent.specialty}</span><span>${agent.available ? "Available" : "Away"}</span></div><button class="secondary-button" data-assistant-open-tab="chat">Chat with agent</button></div></article></section>`;
+  return `<section class="user-dashboard-welcome"><div><span class="eyebrow">YOUR INSURANCE SPACE</span><h2>Welcome, ${person.name.split(" ")[0]}</h2><p>View your cover, report a claim, or contact your assigned agent.</p></div><button class="primary" data-nav="portal">Open my insurance</button></section><section class="stats-grid portal-stats"><article class="stat-card"><small>Active policies</small><strong>${person.policies.length}</strong><span>Cover in your account</span></article><article class="stat-card"><small>Claims in progress</small><strong>${claims.filter((claim) => claim.status !== "Closed").length}</strong><span>Track claim updates</span></article><article class="stat-card"><small>Your agent</small><strong class="agent-stat-name">${agent.name}</strong><span>${agent.specialty}</span></article></section><section class="dashboard-grid"><article class="panel"><div class="panel-title">My policies</div>${table(["Cover", "Provider", "Renewal"], person.policies.map((policy) => [policy.type, policy.insurer, fmtDate(policy.nextRenewal)]))}</article><article class="panel"><div class="panel-title">Assigned agent</div><div class="agent-summary"><div class="avatar">${agent.name.charAt(0)}</div><div><strong>${agent.name}</strong><span>${agent.specialty}</span><span>${agent.available ? "Available" : "Away"}</span></div><button class="secondary-button" data-assistant-open-tab="chat">Chat with agent</button></div></article></section>`;
 }
 
 function agentsView() {
@@ -729,7 +740,7 @@ function bindEvents() {
       const user = await signIn(data.email, data.password);
       state.assistantHistory=[]; state.assistantBusy=false;
       state.session = { ...user, role: user.role === "customer" ? "user" : "agent", authenticated: true };
-      await refreshWorkspace(); const claimId=new URL(globalThis.location.href).searchParams.get("claim"); if(claimId&&state.claims.some(claim=>claim.id===claimId)){state.selectedClaimId=claimId;state.active="claims";} else state.active = "dashboard"; state.loginOpen = false; state.notice = "Signed in to the workspace.";
+      await restoreAgentNotificationSetup(); await refreshWorkspace(); const claimId=new URL(globalThis.location.href).searchParams.get("claim"); if(claimId&&state.claims.some(claim=>claim.id===claimId)){state.selectedClaimId=claimId;state.active="claims";} else state.active = "dashboard"; state.loginOpen = false; state.notice = "Signed in to the workspace.";
       connectLiveEvents(); render();
     } catch (error) { state.notice = error.message; render(); }
   });

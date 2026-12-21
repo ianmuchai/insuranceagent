@@ -31,7 +31,12 @@ export default async function handler(req, res) {
 
   try {
     const { handleApi, auth, common } = await initialized;
-    const url = new URL(req.url || "/api", `https://${req.headers.host || "localhost"}`);
+    const incoming = new URL(req.url || "/api/router", `https://${req.headers.host || "localhost"}`);
+    const path = incoming.searchParams.get("__route") || incoming.pathname;
+    const url = new URL(path, incoming.origin);
+    for (const [key, value] of incoming.searchParams) {
+      if (key !== "__route") url.searchParams.append(key, value);
+    }
     if (!url.pathname.startsWith("/api/")) return common.json(res, 404, { error: "Not found." });
     common.origin(req);
     const session = auth.getSession(auth.parseCookie(req.headers.cookie));

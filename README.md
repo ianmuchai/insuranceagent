@@ -53,7 +53,7 @@ Provider adapters use a generic bearer-token HTTP request and generic HMAC webho
 
 ## Online demo on Vercel
 
-The Vercel deployment serves the frontend and API from the same project. The API is implemented in `api/[...route].mjs`; it seeds demo accounts and sample records automatically, so sign-in does not require `BACKEND_URL`, a Render service, or dashboard environment variables. Use the demo accounts and shared password `DemoPass123!` on the login page.
+The Vercel deployment serves the frontend and API from the same project. The API is implemented in `api/router.mjs`; it seeds demo accounts and sample records automatically, so sign-in does not require `BACKEND_URL`, a Render service, or dashboard environment variables. Use the demo accounts and shared password `DemoPass123!` on the login page.
 
 This Vercel setup is for online demonstrations. It stores SQLite data under the function's temporary `/tmp` directory, so claims, sessions, and messages can reset when Vercel replaces a function instance. It is not durable storage for production or dependable cross-instance collaboration. The Node/Docker deployment below uses a persistent data volume for those needs.
 

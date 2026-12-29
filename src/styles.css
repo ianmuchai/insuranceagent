@@ -2120,3 +2120,49 @@ body { font-family:Inter,"Segoe UI",Roboto,Arial,sans-serif; font-size:13px; col
 @media (max-width:720px) {
   .notification-queue-list,.notification-queue-list.expanded { max-height:calc(100dvh - 330px); }
 }
+
+/* Clear saved review state and make client records read like openable profiles. */
+.notification-card.reviewed { opacity:1; border-color:#b9dfc9; border-left-color:#16845a; background:#f5fbf7; }
+.notification-card.review-pending { opacity:.72; }
+.notification-card-label { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.notification-card-label small { font-size:10px; font-weight:700; letter-spacing:.04em; }
+.reviewed-badge { display:inline-flex!important; align-items:center; gap:5px; padding:4px 8px; border:1px solid #b9dfc9; background:#e8f6ed; color:#087443!important; font-size:10px!important; font-weight:800; }
+.reviewed-badge b { display:grid; place-items:center; width:14px; height:14px; background:#16845a; color:#fff; font-size:10px; }
+.notification-card button.is-reviewed { border-color:#b9dfc9; background:#e8f6ed; color:#087443; font-weight:800; }
+.notification-card button:disabled { cursor:default; }
+.client-list-row { padding:0; transition:background .16s ease,border-color .16s ease; }
+.client-list-row:hover,.client-list-row.active { border-color:#7fa8c9; background:#f4f9fd; }
+.client-list-row > button { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px 8px; padding:11px 10px; text-align:left; cursor:pointer; }
+.client-list-row > button strong { color:var(--ink); }
+.client-list-row > button > span { grid-column:1; color:var(--muted); font-size:11px; }
+.client-list-row > button em { grid-column:2; grid-row:1 / span 2; align-self:center; color:#17679d; font-size:10px; font-style:normal; font-weight:700; }
+.client-detail-head .eyebrow { display:block; margin-bottom:5px; }
+.client-profile-section { margin-top:22px; }
+.client-section-title { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:9px; }
+.client-section-title h3 { margin:0; }
+.client-section-title > span { color:var(--muted); font-size:11px; }
+.client-policy-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:9px; }
+.client-policy-card { min-width:0; padding:12px; border:1px solid var(--line); background:#fbfdff; }
+.client-policy-top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.client-policy-card h3 { margin:12px 0 3px; font-size:14px; }
+.client-policy-card > p { margin:0; color:var(--muted); font-size:12px; }
+.client-policy-card dl { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:14px 0 0; }
+.client-policy-card dl div { min-width:0; }
+.client-policy-card dt { color:var(--muted); font-size:10px; }
+.client-policy-card dd { margin:3px 0 0; color:var(--ink); font-size:11px; font-weight:700; }
+.client-claim-list,.client-document-list { display:grid; gap:7px; }
+.client-claim-card { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px; border:1px solid var(--line); background:#fff; }
+.client-claim-card > div { display:grid; gap:3px; }
+.client-claim-card > div > span { color:var(--muted); font-size:10px; }
+.client-document-list { margin-top:8px; }
+.client-document-list .document-link { display:flex; align-items:center; gap:8px; margin:0; padding:9px 10px; border:1px solid var(--line); color:#225d8e; text-decoration:none; }
+.client-document-list .document-link > svg { flex:0 0 auto; width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.7; }
+.client-document-list .document-link > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }
+.client-document-list .document-link small { color:var(--muted); }
+.client-document-list .document-link > b { margin-left:auto; font-size:10px; }
+.client-doc-empty { margin:7px 0 0; color:var(--muted); font-size:11px; }
+@media (max-width:720px) {
+  .client-list-row > button { grid-template-columns:minmax(0,1fr); }
+  .client-list-row > button em { grid-column:1; grid-row:auto; }
+  .client-policy-grid { grid-template-columns:1fr; }
+}

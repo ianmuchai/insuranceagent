@@ -1,4 +1,4 @@
-const CACHE_NAME = "bizyako-shell-v20";
+const CACHE_NAME = "bizyako-shell-v21";
 const APP_SHELL = [
   "./",
   "./index.html",

@@ -388,7 +388,7 @@ function render() {
       <main class="main">
         <header class="topbar">
           <div><h1>${state.active === "dashboard" ? `Welcome back, ${escapeHtml(profile.name.split(" ")[0])}` : titleFor(state.active)}</h1><p>${subtitleFor(state.active)}</p></div>
-          <div class="top-actions"><button class="install-app-button" data-install-app>${icon.mobile}<span>Get the app</span></button><button class="login-button" ${isLoggedIn() ? 'data-logout' : 'data-login-open'}>${isLoggedIn() ? "Log out" : "Log in"}</button>${state.session.role === "agent" && state.active !== "dashboard" ? `<div class="route-controls" aria-label="Page navigation"><button class="arrow-btn back-btn" data-history="back" aria-label="Go to previous section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Back</span></button><button class="arrow-btn next-btn" data-history="next" aria-label="Go to next section"><span>Next</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>` : ""}<button class="date-btn" data-nav="reports" aria-label="${period.accessible}"><span class="header-action-icon">${icon.calendar}</span><strong>${period.label}</strong><svg class="action-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button><button class="bell" data-nav="notifications" aria-label="Open notifications"><span class="header-action-icon">${icon.bell}</span><span class="notification-count">${state.session.role === "agent" ? notifications.length + state.claimUpdates.filter((update) => !update.read).length : state.claimUpdates.filter((update) => update.userId === currentUser().id).length}</span></button></div>
+          <div class="top-actions"><button class="install-app-button" data-install-app>${icon.mobile}<span>Get the app</span></button><button class="login-button" data-logout>Log out</button>${state.session.role === "agent" && state.active !== "dashboard" ? `<div class="route-controls" aria-label="Page navigation"><button class="arrow-btn back-btn" data-history="back" aria-label="Go to previous section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Back</span></button><button class="arrow-btn next-btn" data-history="next" aria-label="Go to next section"><span>Next</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>` : ""}<button class="date-btn" data-nav="reports" aria-label="${period.accessible}"><span class="header-action-icon">${icon.calendar}</span><strong>${period.label}</strong><svg class="action-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button><button class="bell" data-nav="notifications" aria-label="Open notifications"><span class="header-action-icon">${icon.bell}</span><span class="notification-count">${state.session.role === "agent" ? notifications.length + state.claimUpdates.filter((update) => !update.read).length : state.claimUpdates.filter((update) => update.userId === currentUser().id).length}</span></button></div>
         </header>
         <div class="notice" role="status">${state.notice}</div>
         ${state.active === "dashboard" ? (state.session.role === "agent" ? dashboard(metrics) : userDashboard()) : ""}
@@ -750,12 +750,46 @@ function bindEvents() {
       connectLiveEvents(); render();
     } catch (error) { state.notice = error.message; render(); }
   });
-  document.querySelectorAll("[data-logout]").forEach((el) => el.addEventListener("click", async () => {
-    try { await signOut(); liveEvents?.close(); liveEvents = null; setCsrfToken(""); state.assistantHistory=[]; state.assistantBusy=false; state.session.authenticated = false; state.active = "dashboard"; state.notice = "Signed out."; render(); }
-    catch (error) { state.notice = error.message; render(); }
+  document.querySelectorAll("[data-logout]").forEach((el) => el.addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    if (button.disabled) return;
+    const originalLabel = button.textContent;
+    button.disabled = true;
+    button.textContent = "Signing out…";
+    try {
+      await signOut();
+      liveEvents?.close(); liveEvents = null;
+      setCsrfToken(""); state.assistantHistory = []; state.assistantBusy = false;
+      state.assistantOpen = false; state.profileOpen = false;
+      state.session.authenticated = false; state.active = "dashboard"; state.notice = "Signed out.";
+      globalThis.history?.replaceState({ view: "dashboard" }, "", globalThis.location.pathname);
+      render();
+      document.querySelector('.login-form [name="email"]')?.focus();
+    } catch (error) {
+      // Treat an already expired/revoked session as signed out; otherwise preserve
+      // the authenticated view and explain that server-side logout did not finish.
+      try {
+        const session = await restoreSession();
+        if (!session) {
+          liveEvents?.close(); liveEvents = null;
+          state.session.authenticated = false; state.active = "dashboard";
+          state.assistantOpen = false; state.profileOpen = false;
+          state.notice = "Signed out.";
+          render();
+          document.querySelector('.login-form [name="email"]')?.focus();
+          return;
+        }
+      } catch {}
+      state.notice = `Could not sign out: ${error.message}`;
+      render();
+    } finally {
+      if (button.isConnected && isLoggedIn()) {
+        button.disabled = false;
+        button.textContent = originalLabel;
+      }
+    }
   }));
   document.querySelector("[data-enable-notifications]")?.addEventListener("click", enableAgentNotifications);
-  document.querySelectorAll("[data-login-close]").forEach((el) => el.addEventListener("click", () => { state.loginOpen = false; render(); }));
   document.querySelectorAll("[data-assistant-toggle]").forEach((el) => el.addEventListener("click", () => { state.assistantOpen = !state.assistantOpen; render(); }));
   document.querySelectorAll("[data-assistant-open-tab]").forEach((el) => el.addEventListener("click", () => { state.assistantOpen = true; state.assistantTab = el.dataset.assistantOpenTab; render(); }));
   document.querySelectorAll("[data-assistant-tab]").forEach((el) => el.addEventListener("click", () => { state.assistantTab = el.dataset.assistantTab; render(); }));

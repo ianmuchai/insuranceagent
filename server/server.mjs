@@ -3,7 +3,7 @@ import { createReadStream,existsSync,mkdirSync } from "node:fs";
 import { extname,resolve,sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { db,ORG_ID,seedDatabase } from "./database.mjs";
-import { clearSessionCookie,getSession,parseCookie,revokeSession,startSessionCleanup } from "./auth.mjs";
+import { clearSessionCookie,getSession,parseCookie,revokeSession,setSessionCookie,startSessionCleanup,SESSION_TTL_SECONDS } from "./auth.mjs";
 import { handleApi } from "./api.mjs";
 import { sendClaimToProvider } from "./integrations.mjs";
 import { fail,json,notify,origin,publish } from "./api-common.mjs";
@@ -27,7 +27,7 @@ function schedulePolicyNotifications(){
 }
 schedulePolicyNotifications();
 const allowed=new Set(["/index.html","/src/app.mjs","/src/api.mjs","/src/insuranceCore.mjs","/src/styles.css","/manifest.webmanifest","/sw.js","/app-icon.svg","/app-icon-192.png","/app-icon-512.png","/Project Updates.pdf","/assets/login-scene-coast.svg","/assets/login-scene-road.svg","/assets/login-scene-office.svg","/assets/login-office-reference.png","/assets/login-hero-advisor.jpg","/assets/login-hero-welcome.jpg","/assets/login-hero-consultation.jpg","/assets/login-hero-team.jpg"]);
-function securityHeaders(res){res.setHeader("X-Content-Type-Options","nosniff");res.setHeader("Referrer-Policy","strict-origin-when-cross-origin");res.setHeader("X-Frame-Options","DENY");res.setHeader("Permissions-Policy","camera=(), microphone=(), geolocation=()");if(process.env.NODE_ENV==="production")res.setHeader("Strict-Transport-Security","max-age=31536000; includeSubDomains");res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data: https://images.unsplash.com; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");}
+function securityHeaders(res){res.setHeader("X-Content-Type-Options","nosniff");res.setHeader("Referrer-Policy","strict-origin-when-cross-origin");res.setHeader("X-Frame-Options","DENY");res.setHeader("X-Permitted-Cross-Domain-Policies","none");res.setHeader("Cross-Origin-Opener-Policy","same-origin");res.setHeader("Cross-Origin-Resource-Policy","same-origin");res.setHeader("Permissions-Policy","camera=(), microphone=(), geolocation=()");if(process.env.NODE_ENV==="production")res.setHeader("Strict-Transport-Security","max-age=31536000; includeSubDomains");res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data: https://images.unsplash.com; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");}
 async function serve(req,res,url){let path=decodeURIComponent(url.pathname);if(path==="/")path="/index.html";if(!allowed.has(path))return json(res,404,{error:"Not found."});const full=resolve(root,`.${path}`);if(!full.startsWith(root+sep)||!existsSync(full))return json(res,404,{error:"Not found."});securityHeaders(res);res.setHeader("Content-Type",types[extname(full)]||"application/octet-stream");res.setHeader("Cache-Control",path==="/index.html"?"no-cache":"public, max-age=300");if(req.method==="HEAD"){res.end();return;}createReadStream(full).pipe(res);}
 const server=createServer(async(req,res)=>{
   securityHeaders(res);
@@ -36,6 +36,7 @@ const server=createServer(async(req,res)=>{
     if(url.pathname.startsWith("/api/")){
       origin(req);
       const s=getSession(parseCookie(req.headers.cookie));
+      if(s)setSessionCookie(res,parseCookie(req.headers.cookie),SESSION_TTL_SECONDS);
       try { if(req.method==="OPTIONS"){res.writeHead(204,{"Access-Control-Allow-Methods":"GET,POST,PATCH,OPTIONS","Access-Control-Allow-Headers":"Content-Type,X-CSRF-Token","Access-Control-Allow-Credentials":"true","Access-Control-Max-Age":"600"});return res.end();} return await handleApi(req,res,url,s); }
       catch(error){if(error.status===401&&url.pathname!=="/api/auth/login")clearSessionCookie(res);throw error;}
     }

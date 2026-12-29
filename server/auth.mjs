@@ -3,7 +3,9 @@ import { promisify } from "node:util";
 import { db } from "./database.mjs";
 
 const scrypt = promisify(scryptCallback);
-export const SESSION_TTL_SECONDS = 60 * 60 * 8;
+// The server-side session deadline is an idle timeout. getSession extends this
+// deadline whenever an authenticated request or activity heartbeat succeeds.
+export const SESSION_TTL_SECONDS = 5 * 60;
 export const COOKIE_NAME = process.env.NODE_ENV === "production" ? "__Host-bizyako_session" : "bizyako_session";
 const SESSION_TTL_MS = SESSION_TTL_SECONDS * 1000;
 
@@ -51,11 +53,13 @@ export function getSession(token) {
     if (row) db.prepare("DELETE FROM sessions WHERE token_hash=?").run(row.token_hash);
     return null;
   }
+  const expiresAt = Date.now() + SESSION_TTL_MS;
+  db.prepare("UPDATE sessions SET expires_at=? WHERE token_hash=?").run(expiresAt,row.token_hash);
   return {
     id:row.user_id, organizationId:row.organization_id, email:row.email, authRole:row.role, role:row.acting_profile_id?"agent":row.role, isAdmin:row.role==="admin", isViewingAsAgent:Boolean(row.acting_profile_id), profileId:row.acting_profile_id||row.profile_id,
     name:row.name_override || row.agent_name || row.customer_name || row.email,
     phone:row.agent_phone || row.customer_phone || "", specialty:row.agent_specialty || "", profileRole:row.agent_role || row.role,
-    agentId:row.assigned_agent_id || "", csrfToken:row.csrf_token, expiresAt:row.expires_at,
+    agentId:row.assigned_agent_id || "", csrfToken:row.csrf_token, expiresAt,
   };
 }
 

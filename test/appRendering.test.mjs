@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 
 const app = readFileSync(new URL("../src/app.mjs", import.meta.url), "utf8");
 const api = readFileSync(new URL("../server/api.mjs", import.meta.url), "utf8");
+const auth = readFileSync(new URL("../server/auth.mjs", import.meta.url), "utf8");
+const server = readFileSync(new URL("../server/server.mjs", import.meta.url), "utf8");
 const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 
 test("renewal rows render a real days remaining cell between date and status", () => {
@@ -36,7 +38,7 @@ test("the navigation palette assigns distinct colors to the current tab set", ()
 test("pipeline movement has accessible backward and forward controls", () => {
   assert.match(app, /data-dir="-1" aria-label="Move lead back"/);
   assert.match(app, /data-dir="1" aria-label="Move lead forward"/);
-  assert.match(app, /data-move="\$\{lead\.id\}"/);
+  assert.match(app, /data-move="\$\{escapeHtml\(lead\.id\)\}"/);
 });
 
 test("history controls stay off the dashboard and appear on agent modules", () => {
@@ -70,6 +72,18 @@ test("agents restore notification service when returning to an already authorize
   assert.match(app, /async function restoreAgentNotificationSetup\(\)/);
   assert.match(app, /await restoreAgentNotificationSetup\(\); await refreshWorkspace\(\)/);
   assert.match(app, /navigator\.serviceWorker\.ready/);
+});
+
+test("sessions survive page reloads and expire after five minutes idle on client and server", () => {
+  assert.doesNotMatch(app, /navigationType === "reload"/);
+  assert.match(app, /const user = await restoreSession\(\);[\s\S]*?state\.session = \{ \.\.\.user/);
+  assert.match(app, /startSessionTracking\(\);/);
+  assert.match(app, /SESSION_IDLE_MS = 5 \* 60 \* 1000/);
+  assert.match(app, /setTimeout\(logoutForInactivity, SESSION_IDLE_MS\)/);
+  assert.match(app, /apiRequest\("\/api\/auth\/me"\)/);
+  assert.match(auth, /SESSION_TTL_SECONDS = 5 \* 60/);
+  assert.match(auth, /UPDATE sessions SET expires_at=\?/);
+  assert.match(server, /setSessionCookie\(res,parseCookie\(req\.headers\.cookie\),SESSION_TTL_SECONDS\)/);
 });
 
 test("the header reporting period is calculated instead of showing stale dates", () => {

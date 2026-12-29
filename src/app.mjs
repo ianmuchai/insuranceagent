@@ -191,12 +191,85 @@ let loginCarouselTimer;
 let notificationReady = false;
 let notificationSetupMessage = "";
 let notificationSetupBusy = false;
+const SESSION_IDLE_MS = 5 * 60 * 1000;
+let lastUserActivityAt = 0;
+let lastSessionHeartbeatAt = 0;
+let idleLogoutTimer;
+let sessionHeartbeatTimer;
+let activityListenersInstalled = false;
 const loginSlides = [
   { photo: "/assets/login-hero-welcome.jpg", fallback: "/assets/login-scene-office.svg", alt: "Smiling professional working on a laptop in an office" },
   { photo: "/assets/login-hero-consultation.jpg", fallback: "/assets/login-scene-office.svg", alt: "Advisor meeting with a customer in an office" },
   { photo: "/assets/login-hero-team.jpg", fallback: "/assets/login-scene-office.svg", alt: "Colleagues collaborating around a laptop" },
 ];
 const notifiedClaims = new Set();
+function stopSessionTracking() {
+  if (idleLogoutTimer) clearTimeout(idleLogoutTimer);
+  if (sessionHeartbeatTimer) clearInterval(sessionHeartbeatTimer);
+  idleLogoutTimer = null;
+  sessionHeartbeatTimer = null;
+}
+function finishLocalLogout(message) {
+  stopSessionTracking();
+  liveEvents?.close(); liveEvents = null;
+  setCsrfToken("");
+  state.assistantHistory = []; state.assistantBusy = false;
+  state.assistantOpen = false; state.profileOpen = false;
+  state.session.authenticated = false; state.active = "dashboard"; state.notice = message;
+  globalThis.history?.replaceState({ view: "dashboard" }, "", globalThis.location.pathname);
+  render();
+}
+async function logoutForInactivity() {
+  if (!isLoggedIn()) return;
+  if (Date.now() - lastUserActivityAt < SESSION_IDLE_MS) {
+    idleLogoutTimer = setTimeout(logoutForInactivity, SESSION_IDLE_MS - (Date.now() - lastUserActivityAt));
+    return;
+  }
+  // Change the screen at the exact idle deadline; network latency must not keep
+  // an idle user inside the workspace. The server also enforces its own deadline.
+  void signOut().catch(() => {});
+  finishLocalLogout("Signed out after five minutes of inactivity. Please log in again.");
+}
+function noteUserActivity() {
+  if (!isLoggedIn()) return;
+  const now = Date.now();
+  lastUserActivityAt = now;
+  if (idleLogoutTimer) clearTimeout(idleLogoutTimer);
+  idleLogoutTimer = setTimeout(logoutForInactivity, SESSION_IDLE_MS);
+  if (now - lastSessionHeartbeatAt >= 60_000) {
+    lastSessionHeartbeatAt = now;
+    void apiRequest("/api/auth/me").then((result) => {
+      if (!result?.authenticated && isLoggedIn()) finishLocalLogout("Your session expired. Please log in again.");
+    }).catch(() => {});
+  }
+}
+function startSessionTracking() {
+  if (!activityListenersInstalled) {
+    activityListenersInstalled = true;
+    for (const eventName of ["pointerdown", "keydown", "touchstart", "wheel", "focusin"]) {
+      document.addEventListener(eventName, noteUserActivity, { passive: true });
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && isLoggedIn()) {
+        if (Date.now() - lastUserActivityAt >= SESSION_IDLE_MS) void logoutForInactivity();
+        else noteUserActivity();
+      }
+    });
+  }
+  lastUserActivityAt = Date.now();
+  lastSessionHeartbeatAt = 0;
+  if (idleLogoutTimer) clearTimeout(idleLogoutTimer);
+  idleLogoutTimer = setTimeout(logoutForInactivity, SESSION_IDLE_MS);
+  if (sessionHeartbeatTimer) clearInterval(sessionHeartbeatTimer);
+  sessionHeartbeatTimer = setInterval(() => {
+    if (isLoggedIn() && Date.now() - lastUserActivityAt < SESSION_IDLE_MS - 30_000) {
+      lastSessionHeartbeatAt = Date.now();
+      void apiRequest("/api/auth/me").then((result) => {
+        if (!result?.authenticated && isLoggedIn()) finishLocalLogout("Your session expired. Please log in again.");
+      }).catch(() => {});
+    }
+  }, 60_000);
+}
 function notifyAgentOfClaim(event) {
   if (state.session.role !== "agent" || event?.type !== "claim.created" || !event.id || notifiedClaims.has(event.id) || !globalThis.Notification || Notification.permission !== "granted") return;
   notifiedClaims.add(event.id);
@@ -300,6 +373,7 @@ async function initializeBackend() {
     const user = await restoreSession();
     if (!user) { state.session.authenticated = false; state.loginOpen = true; render(); return; }
     state.session = { ...user, role: user.role === "customer" ? "user" : "agent", authenticated: true };
+    startSessionTracking();
     await restoreAgentNotificationSetup(); await refreshWorkspace(); const claimId=new URL(globalThis.location.href).searchParams.get("claim"); if(claimId&&state.claims.some(claim=>claim.id===claimId)){state.selectedClaimId=claimId;state.active="claims";} state.loginOpen = false; state.notice = "Connected to the secure workspace."; connectLiveEvents();
   } catch (error) {
     state.session.authenticated = false; state.loginOpen = true;
@@ -390,7 +464,7 @@ function render() {
           <div><h1>${state.active === "dashboard" ? `Welcome back, ${escapeHtml(profile.name.split(" ")[0])}` : titleFor(state.active)}</h1><p>${subtitleFor(state.active)}</p></div>
           <div class="top-actions"><button class="install-app-button" data-install-app>${icon.mobile}<span>Get the app</span></button><button class="login-button" data-logout>Log out</button>${state.session.role === "agent" && state.active !== "dashboard" ? `<div class="route-controls" aria-label="Page navigation"><button class="arrow-btn back-btn" data-history="back" aria-label="Go to previous section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Back</span></button><button class="arrow-btn next-btn" data-history="next" aria-label="Go to next section"><span>Next</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>` : ""}<button class="date-btn" data-nav="reports" aria-label="${period.accessible}"><span class="header-action-icon">${icon.calendar}</span><strong>${period.label}</strong><svg class="action-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button><button class="bell" data-nav="notifications" aria-label="Open notifications"><span class="header-action-icon">${icon.bell}</span><span class="notification-count">${state.session.role === "agent" ? notifications.length + state.claimUpdates.filter((update) => !update.read).length : state.claimUpdates.filter((update) => update.userId === currentUser().id).length}</span></button></div>
         </header>
-        <div class="notice" role="status">${state.notice}</div>
+        <div class="notice" role="status">${escapeHtml(state.notice)}</div>
         ${state.active === "dashboard" ? (state.session.role === "agent" ? dashboard(metrics) : userDashboard()) : ""}
         ${state.active === "claims" ? claimsView() : ""}
         ${state.active === "leads" ? leadsView() : ""}
@@ -492,7 +566,7 @@ function userDashboard() {
   const person = state.clients.find((client) => client.id === currentUser().id) || state.clients[0];
   const agent = state.agents.find((item) => item.id === currentUser().agentId) || state.agents[0];
   const claims = state.claims.filter((claim) => claim.clientId === person.id);
-  return `<section class="user-dashboard-welcome"><div><span class="eyebrow">YOUR INSURANCE SPACE</span><h2>Welcome, ${person.name.split(" ")[0]}</h2><p>View your cover, report a claim, or contact your assigned agent.</p></div><button class="primary" data-nav="portal">Open my insurance</button></section><section class="stats-grid portal-stats"><article class="stat-card"><small>Active policies</small><strong>${person.policies.length}</strong><span>Cover in your account</span></article><article class="stat-card"><small>Claims in progress</small><strong>${claims.filter((claim) => claim.status !== "Closed").length}</strong><span>Track claim updates</span></article><article class="stat-card"><small>Your agent</small><strong class="agent-stat-name">${agent.name}</strong><span>${agent.specialty}</span></article></section><section class="dashboard-grid"><article class="panel"><div class="panel-title">My policies</div>${table(["Cover", "Provider", "Renewal"], person.policies.map((policy) => [policy.type, policy.insurer, fmtDate(policy.nextRenewal)]))}</article><article class="panel"><div class="panel-title">Assigned agent</div><div class="agent-summary"><div class="avatar">${agent.name.charAt(0)}</div><div><strong>${agent.name}</strong><span>${agent.specialty}</span><span>${agent.available ? "Available" : "Away"}</span></div><button class="secondary-button" data-assistant-open-tab="chat">Chat with agent</button></div></article></section>`;
+  return `<section class="user-dashboard-welcome"><div><span class="eyebrow">YOUR INSURANCE SPACE</span><h2>Welcome, ${escapeHtml(person.name.split(" ")[0])}</h2><p>View your cover, report a claim, or contact your assigned agent.</p></div><button class="primary" data-nav="portal">Open my insurance</button></section><section class="stats-grid portal-stats"><article class="stat-card"><small>Active policies</small><strong>${person.policies.length}</strong><span>Cover in your account</span></article><article class="stat-card"><small>Claims in progress</small><strong>${claims.filter((claim) => claim.status !== "Closed").length}</strong><span>Track claim updates</span></article><article class="stat-card"><small>Your agent</small><strong class="agent-stat-name">${escapeHtml(agent.name)}</strong><span>${escapeHtml(agent.specialty)}</span></article></section><section class="dashboard-grid"><article class="panel"><div class="panel-title">My policies</div>${table(["Cover", "Provider", "Renewal"], person.policies.map((policy) => [escapeHtml(policy.type), escapeHtml(policy.insurer), fmtDate(policy.nextRenewal)]))}</article><article class="panel"><div class="panel-title">Assigned agent</div><div class="agent-summary"><div class="avatar">${escapeHtml(agent.name.charAt(0))}</div><div><strong>${escapeHtml(agent.name)}</strong><span>${escapeHtml(agent.specialty)}</span><span>${agent.available ? "Available" : "Away"}</span></div><button class="secondary-button" data-assistant-open-tab="chat">Chat with agent</button></div></article></section>`;
 }
 
 function agentsView() {
@@ -537,7 +611,7 @@ function assistantChatView() {
 
 function renewalCards(rows) {
   return rows.map((row) => `<div class="renewal-card">
-    <div><strong>${row.clientName}</strong><span>${row.type} Insurance - ${row.insurer}</span><small>${row.daysLeft} days left</small></div>
+    <div><strong>${escapeHtml(row.clientName)}</strong><span>${escapeHtml(row.type)} Insurance - ${escapeHtml(row.insurer)}</span><small>${row.daysLeft} days left</small></div>
     <div><b class="${row.daysLeft <= 7 ? "danger" : row.daysLeft <= 14 ? "warn" : "ok"}">${row.daysLeft} days</b><small>${fmtDate(row.nextRenewal)}</small></div>
   </div>`).join("");
 }
@@ -579,20 +653,20 @@ function claimsView() {
   </section>
   <section class="claims-layout"><article class="panel claim-queue">
     <div class="panel-title">Claim register <span class="claim-count">${filtered.length} cases</span></div>
-    <input class="claim-search" value="${state.claimQuery}" placeholder="Search claim, client or status" aria-label="Search claims" />
+    <input class="claim-search" value="${escapeHtml(state.claimQuery)}" placeholder="Search claim, client or status" aria-label="Search claims" />
     <div class="filters claim-filters">${["All", ...statuses].map((status) => `<button data-claim-filter="${status}" class="${state.claimFilter === status ? "selected" : ""}">${status}</button>`).join("")}</div>
-    ${filtered.map((claim) => { const person = state.clients.find((row) => row.id === claim.clientId); return `<button class="claim-queue-row ${selected?.id === claim.id ? "selected" : ""}" data-claim="${claim.id}"><span class="claim-row-top"><strong>${claim.id}</strong><i class="priority ${claim.priority.toLowerCase()}">${claim.priority}</i></span><b>${person?.name || "Unknown client"}</b><span>${claim.type}</span><small>${claim.status} · Reported ${fmtDate(claim.reported)}</small></button>`; }).join("") || '<div class="empty">No claims match this filter.</div>'}
+    ${filtered.map((claim) => { const person = state.clients.find((row) => row.id === claim.clientId); return `<button class="claim-queue-row ${selected?.id === claim.id ? "selected" : ""}" data-claim="${escapeHtml(claim.id)}"><span class="claim-row-top"><strong>${escapeHtml(claim.id)}</strong><i class="priority ${escapeHtml(claim.priority.toLowerCase())}">${escapeHtml(claim.priority)}</i></span><b>${escapeHtml(person?.name || "Unknown client")}</b><span>${escapeHtml(claim.type)}</span><small>${escapeHtml(claim.status)} · Reported ${fmtDate(claim.reported)}</small></button>`; }).join("") || '<div class="empty">No claims match this filter.</div>'}
   </article><div class="claim-main"><article class="panel fnol-panel"><div class="panel-title">First notice of loss <small>FNOL intake</small></div><form class="fnol-form">
-    <label>Client and policy<select name="policy" required><option value="">Select covered policy</option>${policies.map((policy) => `<option value="${policy.clientId}|${policy.id}">${policy.clientName} · ${policy.type} · ${policy.insurer}</option>`).join("")}</select></label>
+    <label>Client and policy<select name="policy" required><option value="">Select covered policy</option>${policies.map((policy) => `<option value="${escapeHtml(policy.clientId)}|${escapeHtml(policy.id)}">${escapeHtml(policy.clientName)} · ${escapeHtml(policy.type)} · ${escapeHtml(policy.insurer)}</option>`).join("")}</select></label>
     <label>Loss type<input name="type" placeholder="e.g. Motor collision" required /></label><label>Date of loss<input name="lossDate" type="date" required /></label><label>Incident location<input name="location" placeholder="Town or facility" /></label>
     <label class="wide">Incident details<textarea name="description" rows="2" placeholder="What happened? Include immediate safety or assistance needs."></textarea></label><button class="primary" type="submit">Register claim</button>
   </form></article>
-  ${selected ? `<article class="panel claim-detail"><div class="claim-detail-heading"><div><small class="eyebrow">${selected.id} · ${selected.policyId.toUpperCase()}</small><h2>${escapeHtml(selected.type)}</h2><p>${escapeHtml(client?.name || "Unknown client")} · ${escapeHtml(selected.contactPhone || client?.phone || "No phone")} · ${escapeHtml(selected.location || "Location not recorded")}</p>${selected.contactEmail ? `<p class="claim-contact">Claim contact: ${escapeHtml(selected.contactName || client?.name || "")} · ${escapeHtml(selected.contactEmail)}</p>` : ""}</div><i class="priority ${selected.priority.toLowerCase()}">${escapeHtml(selected.priority)} priority</i></div>
+  ${selected ? `<article class="panel claim-detail"><div class="claim-detail-heading"><div><small class="eyebrow">${escapeHtml(selected.id)} · ${escapeHtml(selected.policyId.toUpperCase())}</small><h2>${escapeHtml(selected.type)}</h2><p>${escapeHtml(client?.name || "Unknown client")} · ${escapeHtml(selected.contactPhone || client?.phone || "No phone")} · ${escapeHtml(selected.location || "Location not recorded")}</p>${selected.contactEmail ? `<p class="claim-contact">Claim contact: ${escapeHtml(selected.contactName || client?.name || "")} · ${escapeHtml(selected.contactEmail)}</p>` : ""}</div><i class="priority ${escapeHtml(selected.priority.toLowerCase())}">${escapeHtml(selected.priority)} priority</i></div>
     <div class="claim-timeline">${["FNOL", "Triage", "Investigation", "Assessment", "Payment"].map((step, i) => `<div class="${i <= Math.max(0, ["New","Triage","Investigation","Assessment","Payment review","Closed"].indexOf(selected.status)) ? "done" : ""}"><i></i><span>${step}</span></div>`).join("")}</div>
     <div class="claim-facts"><div><small>Loss date</small><strong>${fmtDate(selected.lossDate)}</strong></div><div><small>Reported</small><strong>${fmtDate(selected.reported)}</strong></div><div><small>Reserve</small><strong>${fmtKES(selected.reserve)}</strong></div><div><small>Paid to date</small><strong>${fmtKES(selected.paid)}</strong></div><div><small>Outstanding</small><strong>${fmtKES(Math.max(0, selected.reserve - selected.paid))}</strong></div></div>
-    <p class="claim-description">${selected.description || "No incident details recorded."}</p>
-    <form class="claim-update-form" data-update-claim="${selected.id}"><label>Status<select name="status">${statuses.map((status) => `<option ${selected.status === status ? "selected" : ""}>${status}</option>`).join("")}</select></label><label>Priority<select name="priority">${["Normal","High","Urgent"].map((priority) => `<option ${selected.priority === priority ? "selected" : ""}>${priority}</option>`).join("")}</select></label><label>Adjuster<input name="adjuster" value="${selected.adjuster || ""}" placeholder="Assign owner" /></label><label>Assessment vendor<input name="vendor" value="${selected.vendor || ""}" placeholder="Repairer, hospital or assessor" /></label><label>Reserve (KES)<input name="reserve" type="number" min="0" value="${selected.reserve}" /></label><label>Payment (KES)<input name="payment" type="number" min="0" placeholder="0" /></label><label class="wide">Add note<input name="note" placeholder="Assessment update, decision rationale or next action" /></label><button class="primary" type="submit">Save case update</button></form>
-    <div class="claim-lower"><div><h3>Evidence checklist</h3><div class="doc-list">${["Claim form", "Incident / police report", "Photos or medical records", "Repair estimate / invoices"].map((doc) => `<label><input type="checkbox" data-claim-doc="${selected.id}|${doc}" ${selected.evidence?.includes(doc) ? "checked" : ""} />${doc}</label>`).join("")}</div><label class="upload-documents">Attach evidence<input type="file" data-claim-upload="${selected.id}" accept="application/pdf,image/jpeg,image/png,image/webp" /></label>${(selected.documents||[]).map((doc)=>`<a class="document-link" href="${escapeHtml(doc.downloadUrl)}">${escapeHtml(doc.fileName)} &middot; Download</a>`).join("")}</div><div><h3>Activity history</h3><div class="claim-history">${selected.history.slice().reverse().map((entry) => `<p><i></i>${entry}</p>`).join("")}</div></div></div>
+    <p class="claim-description">${escapeHtml(selected.description || "No incident details recorded.")}</p>
+    <form class="claim-update-form" data-update-claim="${escapeHtml(selected.id)}"><label>Status<select name="status">${statuses.map((status) => `<option ${selected.status === status ? "selected" : ""}>${escapeHtml(status)}</option>`).join("")}</select></label><label>Priority<select name="priority">${["Normal","High","Urgent"].map((priority) => `<option ${selected.priority === priority ? "selected" : ""}>${priority}</option>`).join("")}</select></label><label>Adjuster<input name="adjuster" value="${escapeHtml(selected.adjuster || "")}" placeholder="Assign owner" /></label><label>Assessment vendor<input name="vendor" value="${escapeHtml(selected.vendor || "")}" placeholder="Repairer, hospital or assessor" /></label><label>Reserve (KES)<input name="reserve" type="number" min="0" value="${selected.reserve}" /></label><label>Payment (KES)<input name="payment" type="number" min="0" placeholder="0" /></label><label class="wide">Add note<input name="note" placeholder="Assessment update, decision rationale or next action" /></label><button class="primary" type="submit">Save case update</button></form>
+    <div class="claim-lower"><div><h3>Evidence checklist</h3><div class="doc-list">${["Claim form", "Incident / police report", "Photos or medical records", "Repair estimate / invoices"].map((doc) => `<label><input type="checkbox" data-claim-doc="${escapeHtml(selected.id)}|${doc}" ${selected.evidence?.includes(doc) ? "checked" : ""} />${doc}</label>`).join("")}</div><label class="upload-documents">Attach evidence<input type="file" data-claim-upload="${escapeHtml(selected.id)}" accept="application/pdf,image/jpeg,image/png,image/webp" /></label>${(selected.documents||[]).map((doc)=>`<a class="document-link" href="${escapeHtml(doc.downloadUrl)}">${escapeHtml(doc.fileName)} &middot; Download</a>`).join("")}</div><div><h3>Activity history</h3><div class="claim-history">${selected.history.slice().reverse().map((entry) => `<p><i></i>${escapeHtml(entry)}</p>`).join("")}</div></div></div>
   </article>` : '<article class="panel empty">Select a claim to review its details.</article>'}</div></section>`;
 }
 function leadRow(lead) {
@@ -603,8 +677,8 @@ function pipelineView() {
   return `<section class="kanban">${pipelineStages.map((stage) => `
     <article class="kanban-col"><div class="kanban-title">${stage} (${state.leads.filter((lead) => lead.stage === stage).length})</div>
       ${state.leads.filter((lead) => lead.stage === stage).map((lead) => `
-        <div class="lead-card"><strong>${lead.name}</strong><span>${lead.product}</span><small>${lead.lastContact}</small>
-          <div><button data-move="${lead.id}" data-dir="-1" aria-label="Move lead back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button data-move="${lead.id}" data-dir="1" aria-label="Move lead forward"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>
+        <div class="lead-card"><strong>${escapeHtml(lead.name)}</strong><span>${escapeHtml(lead.product)}</span><small>${escapeHtml(lead.lastContact)}</small>
+          <div><button data-move="${escapeHtml(lead.id)}" data-dir="-1" aria-label="Move lead back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button data-move="${escapeHtml(lead.id)}" data-dir="1" aria-label="Move lead forward"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>
         </div>`).join("") || '<div class="empty">Empty</div>'}
     </article>`).join("")}</section>`;
 }
@@ -615,22 +689,22 @@ function renewalsView() {
   return `<section class="panel"><div class="filters">${filters.map(([filter, label]) => `<button class="${state.renewalFilter === filter ? "selected" : ""}" data-renewal-filter="${filter}">${label}</button>`).join("")}</div>${table(["Client", "Policy", "Insurer", "Premium", "Renews", "Days", "Status", "Reminder"], rows.map((row) => {
     const status = renewalStatus(row.daysLeft);
     return [
-    `<strong>${row.clientName}</strong><small>${row.phone}</small>`,
-    row.type,
-    row.insurer,
+    `<strong>${escapeHtml(row.clientName)}</strong><small>${escapeHtml(row.phone)}</small>`,
+    escapeHtml(row.type),
+    escapeHtml(row.insurer),
     fmtKES(row.premium),
     fmtDate(row.nextRenewal),
     row.daysLeft < 0 ? `${Math.abs(row.daysLeft)} days overdue` : row.daysLeft === 0 ? "Due today" : `${row.daysLeft} days`,
     `<b class="${status.tone}">${status.label}</b>`,
     `<span class="status-text ${status.tone}">${status.tone === "danger" ? "Action needed" : status.tone === "warn" ? "Watch" : "Healthy"}</span>`,
-    `<div class="action-stack"><button data-reminder="${row.id}:sms">${state.reminders[`${row.id}:sms`] ? "SMS sent" : "Send SMS"}</button><button data-reminder="${row.id}:email">${state.reminders[`${row.id}:email`] ? "Email sent" : "Send email"}</button></div>`,
+    `<div class="action-stack"><button data-reminder="${escapeHtml(row.id)}:sms">${state.reminders[`${row.id}:sms`] ? "SMS sent" : "Send SMS"}</button><button data-reminder="${escapeHtml(row.id)}:email">${state.reminders[`${row.id}:email`] ? "Email sent" : "Send email"}</button></div>`,
     ];
   }))}</section>`;
 }
 
 function clientContactActions(client, label = "") {
   const links = buildContactLinks(client, `Hello ${client.name}, this is Peter from BizYako Insurance Agent OS. I am reaching out about your insurance record.`);
-  return `<div class="contact-actions ${label ? "compact" : ""}"><a href="${links.whatsappUrl}" target="_blank" rel="noopener" data-contact="whatsapp:${client.id}">${label || "WhatsApp"}</a><a href="${links.smsUrl}" data-contact="sms:${client.id}">${label ? "SMS" : "Message"}</a></div>`;
+  return `<div class="contact-actions ${label ? "compact" : ""}"><a href="${escapeHtml(links.whatsappUrl)}" target="_blank" rel="noopener" data-contact="whatsapp:${escapeHtml(client.id)}">${label || "WhatsApp"}</a><a href="${escapeHtml(links.smsUrl)}" data-contact="sms:${escapeHtml(client.id)}">${label ? "SMS" : "Message"}</a></div>`;
 }
 
 function clientsView() {
@@ -639,26 +713,26 @@ function clientsView() {
   const clientClaims = selected ? state.claims.filter((claim) => claim.clientId === selected.id) : [];
   const policyCards = (selected?.policies || []).map((policy) => `<article class="client-policy-card"><div class="client-policy-top"><span class="eyebrow">${escapeHtml(policy.id)}</span><b class="claim-status">Active</b></div><h3>${escapeHtml(policy.type)}</h3><p>${escapeHtml(policy.insurer)}</p><dl><div><dt>Sum insured</dt><dd>${fmtKES(policy.sumInsured)}</dd></div><div><dt>Premium</dt><dd>${fmtKES(policy.premium)}</dd></div><div><dt>Cover started</dt><dd>${fmtDate(policy.inception)}</dd></div><div><dt>Renews</dt><dd>${fmtDate(policy.nextRenewal)}</dd></div></dl></article>`).join("");
   const docs = clientClaims.flatMap((claim) => (claim.documents || []).map((doc) => ({ ...doc, claimId: claim.id, claimType: claim.type })));
-  return `<section class="crm-layout"><article class="panel client-list"><input class="search" value="${state.clientQuery}" placeholder="Search clients" />
+  return `<section class="crm-layout"><article class="panel client-list"><input class="search" value="${escapeHtml(state.clientQuery)}" placeholder="Search clients" />
     ${filtered.map((client) => `<div class="client-list-row ${selected?.id === client.id ? "active" : ""}"><button data-client="${escapeHtml(client.id)}" class="${selected?.id === client.id ? "selected" : ""}"><strong>${escapeHtml(client.name)}</strong><span>${client.policies.length} policies · ${client.claims.length} claims</span><em>Open profile <span aria-hidden="true">→</span></em></button>${clientContactActions(client, "WhatsApp")}</div>`).join("") || '<p class="empty">No clients match this search.</p>'}</article>
     <article class="panel client-detail">${selected ? `<div class="client-detail-head"><div><span class="eyebrow">CUSTOMER PROFILE</span><h2>${escapeHtml(selected.name)}</h2><p>${escapeHtml(selected.phone)}</p></div>${clientContactActions(selected)}</div><section class="client-profile-section"><div class="client-section-title"><h3>Policies</h3><span>${selected.policies.length} active</span></div><div class="client-policy-grid">${policyCards || '<p class="empty">No active policies are on record.</p>'}</div></section><section class="client-profile-section"><div class="client-section-title"><h3>Claims & documents</h3><span>${clientClaims.length} claims · ${docs.length} files</span></div>${clientClaims.length ? `<div class="client-claim-list">${clientClaims.map((claim) => `<article class="client-claim-card"><div><strong>${escapeHtml(claim.type)}</strong><span>${escapeHtml(claim.id)} · ${fmtDate(claim.lossDate)}</span></div><b class="claim-status">${escapeHtml(claim.status)}</b></article>`).join("")}</div>` : '<p class="empty">No claims are linked to this client.</p>'}${docs.length ? `<div class="client-document-list">${docs.map((doc) => `<a class="document-link" href="${escapeHtml(doc.downloadUrl)}">${icon.claims}<span>${escapeHtml(doc.fileName)} <small>· ${escapeHtml(doc.claimType)} (${escapeHtml(doc.claimId)})</small></span><b>Open</b></a>`).join("")}</div>` : '<p class="client-doc-empty">No claim forms or supporting documents have been uploaded for this client yet.</p>'}</section><section class="client-profile-section"><div class="client-section-title"><h3>Dependents</h3></div><p>${(selected.dependents || []).map(escapeHtml).join(", ") || "None on record"}</p></section>` : '<div class="empty">Select a client to open their profile.</div>'}</article></section>`;
 }
 
 function quotesView() {
   const selected = (value) => (state.quoteType === value ? "selected" : "");
-  return `<section class="panel"><form class="quote-form"><label>Product<select name="type"><option value="motor" ${selected("motor")}>Motor</option><option value="medical" ${selected("medical")}>Medical</option><option value="life" ${selected("life")}>Life</option></select></label><label>Sum insured<input name="sum" type="number" min="100000" step="50000" value="${state.quoteSum}" /></label><button class="primary" type="submit">Compare</button></form>${table(["Insurer", "Estimated premium", "Your commission", "Notes"], state.quoteResults.map((row) => [row.insurer, fmtKES(row.premium), fmtKES(row.commission), row.badges.map((badge) => `<b class="badge">${badge}</b>`).join(" ")]))}</section>`;
+  return `<section class="panel"><form class="quote-form"><label>Product<select name="type"><option value="motor" ${selected("motor")}>Motor</option><option value="medical" ${selected("medical")}>Medical</option><option value="life" ${selected("life")}>Life</option></select></label><label>Sum insured<input name="sum" type="number" min="100000" step="50000" value="${state.quoteSum}" /></label><button class="primary" type="submit">Compare</button></form>${table(["Insurer", "Estimated premium", "Your commission", "Notes"], state.quoteResults.map((row) => [escapeHtml(row.insurer), fmtKES(row.premium), fmtKES(row.commission), row.badges.map((badge) => `<b class="badge">${escapeHtml(badge)}</b>`).join(" ")]))}</section>`;
 }
 
 function commissionsView() {
   return `<section class="panel">${table(["Client", "Insurer", "Premium", "Rate", "Expected", "Paid", "Status", ""], state.ledger.map((row) => [
-    `<strong>${row.clientName}</strong><small>${row.policyType}</small>`,
-    row.insurer,
+    `<strong>${escapeHtml(row.clientName)}</strong><small>${escapeHtml(row.policyType)}</small>`,
+    escapeHtml(row.insurer),
     fmtKES(row.premium),
     `${(row.rate * 100).toFixed(1)}%`,
     fmtKES(row.expected),
     fmtKES(row.paid),
-    `<b class="${row.status === "Overdue" ? "danger" : row.status === "Paid" ? "ok" : "warn"}">${row.status}</b>`,
-    row.status === "Paid" || !state.session.isAdmin ? "" : `<button data-paid="${row.id}">Mark paid</button>`,
+    `<b class="${row.status === "Overdue" ? "danger" : row.status === "Paid" ? "ok" : "warn"}">${escapeHtml(row.status)}</b>`,
+    row.status === "Paid" || !state.session.isAdmin ? "" : `<button data-paid="${escapeHtml(row.id)}">Mark paid</button>`,
   ]))}</section>`;
 }
 
@@ -684,7 +758,7 @@ function taskList(tasks) {
 
 function reportsView(metrics) {
   const employeeRows = state.employeeReports.length ? state.employeeReports : buildEmployeeReports(seedEmployees.filter((item) => item.id === state.session.profileId), state.leads, state.ledger);
-  return `<section class="reports-layout"><div class="stats-grid report-cards">${statCards(metrics)}<button class="stat-card teal" data-nav="notifications"><small>Alerts</small><strong>${buildNotificationQueue({ clients: state.clients, leads: state.leads, ledger: state.ledger }).length}</strong><span>Automatic notifications</span></button></div><article class="panel report-panel"><div class="panel-title">Per Employee Performance</div>${table(["Employee", "Role", "Assigned Leads", "Won", "Pipeline", "Commission Due", "Target"], employeeRows.map((row) => [`<strong>${row.name}</strong>`, row.role, row.assignedLeads, row.wonPolicies, fmtKES(row.pipelineValue), fmtKES(row.commissionDue), `<div class="progress"><span style="width:${row.targetProgress}%"></span></div><small>${row.targetProgress}%</small>`]))}</article><article class="panel report-panel"><div class="panel-title">Insurance Agent Tool Summary</div><div class="summary-grid"><div><strong>${state.clients.length}</strong><span>Clients managed</span></div><div><strong>${insurers.length}</strong><span>Insurance providers</span></div><div><strong>${metrics.policyCount}</strong><span>Policies tracked</span></div><div><strong>${fmtKES(metrics.premiumAtRisk)}</strong><span>Premium at risk</span></div></div></article></section>`;
+  return `<section class="reports-layout"><div class="stats-grid report-cards">${statCards(metrics)}<button class="stat-card teal" data-nav="notifications"><small>Alerts</small><strong>${buildNotificationQueue({ clients: state.clients, leads: state.leads, ledger: state.ledger }).length}</strong><span>Automatic notifications</span></button></div><article class="panel report-panel"><div class="panel-title">Per Employee Performance</div>${table(["Employee", "Role", "Assigned Leads", "Won", "Pipeline", "Commission Due", "Target"], employeeRows.map((row) => [`<strong>${escapeHtml(row.name)}</strong>`, escapeHtml(row.role), row.assignedLeads, row.wonPolicies, fmtKES(row.pipelineValue), fmtKES(row.commissionDue), `<div class="progress"><span style="width:${row.targetProgress}%"></span></div><small>${row.targetProgress}%</small>`]))}</article><article class="panel report-panel"><div class="panel-title">Insurance Agent Tool Summary</div><div class="summary-grid"><div><strong>${state.clients.length}</strong><span>Clients managed</span></div><div><strong>${insurers.length}</strong><span>Insurance providers</span></div><div><strong>${metrics.policyCount}</strong><span>Policies tracked</span></div><div><strong>${fmtKES(metrics.premiumAtRisk)}</strong><span>Premium at risk</span></div></div></article></section>`;
 }
 
 function settingsView() {
@@ -746,6 +820,7 @@ function bindEvents() {
       const user = await signIn(data.email, data.password);
       state.assistantHistory=[]; state.assistantBusy=false;
       state.session = { ...user, role: user.role === "customer" ? "user" : "agent", authenticated: true };
+      startSessionTracking();
       await restoreAgentNotificationSetup(); await refreshWorkspace(); const claimId=new URL(globalThis.location.href).searchParams.get("claim"); if(claimId&&state.claims.some(claim=>claim.id===claimId)){state.selectedClaimId=claimId;state.active="claims";} else state.active = "dashboard"; state.loginOpen = false; state.notice = "Signed in to the workspace.";
       connectLiveEvents(); render();
     } catch (error) { state.notice = error.message; render(); }
@@ -758,12 +833,7 @@ function bindEvents() {
     button.textContent = "Signing out…";
     try {
       await signOut();
-      liveEvents?.close(); liveEvents = null;
-      setCsrfToken(""); state.assistantHistory = []; state.assistantBusy = false;
-      state.assistantOpen = false; state.profileOpen = false;
-      state.session.authenticated = false; state.active = "dashboard"; state.notice = "Signed out.";
-      globalThis.history?.replaceState({ view: "dashboard" }, "", globalThis.location.pathname);
-      render();
+      finishLocalLogout("Signed out.");
       document.querySelector('.login-form [name="email"]')?.focus();
     } catch (error) {
       // Treat an already expired/revoked session as signed out; otherwise preserve
@@ -771,11 +841,7 @@ function bindEvents() {
       try {
         const session = await restoreSession();
         if (!session) {
-          liveEvents?.close(); liveEvents = null;
-          state.session.authenticated = false; state.active = "dashboard";
-          state.assistantOpen = false; state.profileOpen = false;
-          state.notice = "Signed out.";
-          render();
+          finishLocalLogout("Signed out.");
           document.querySelector('.login-form [name="email"]')?.focus();
           return;
         }

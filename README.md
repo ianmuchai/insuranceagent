@@ -44,7 +44,7 @@ SQLite and uploaded evidence are stored together under the named Docker volume m
 
 Set credentials in the hosting provider's encrypted environment settings. Do not commit `.env` or credentials. Restart the service after changing them.
 
-- AI assistant: `OPENAI_API_KEY`, optionally `OPENAI_MODEL`.
+- AI assistant: `OPENROUTER_API_KEY`, optionally `OPENROUTER_MODEL` (defaults to `openai/gpt-4o-mini`). Set these in the backend environment, including Vercel Project Settings → Environment Variables for the online demo. The key stays on the server and is never sent to the browser.
 - SMS/WhatsApp: Twilio account, auth token, phone number, and WhatsApp sender.
 - Email: Resend API key and verified sender address.
 - Claims platform adapters: provider base URL, API token, contract-specific claims path, and webhook secret.

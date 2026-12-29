@@ -78,6 +78,10 @@ test("sessions survive page reloads and expire after five minutes idle on client
   assert.doesNotMatch(app, /navigationType === "reload"/);
   assert.match(app, /const user = await restoreSession\(\);[\s\S]*?state\.session = \{ \.\.\.user/);
   assert.match(app, /startSessionTracking\(\);/);
+  assert.match(app, /sessionRestored = true;[\s\S]*?state\.loginOpen = false;[\s\S]*?const health = await apiRequest\("\/api\/health"\)/);
+  assert.match(app, /if \(sessionRestored\) \{[\s\S]*?state\.loginOpen = false/);
+  assert.match(app, /"pointermove"/);
+  assert.match(app, /let signedIn = false;[\s\S]*?signedIn = true;[\s\S]*?state\.loginOpen = false/);
   assert.match(app, /SESSION_IDLE_MS = 5 \* 60 \* 1000/);
   assert.match(app, /setTimeout\(logoutForInactivity, SESSION_IDLE_MS\)/);
   assert.match(app, /apiRequest\("\/api\/auth\/me"\)/);

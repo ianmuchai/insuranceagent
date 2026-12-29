@@ -246,7 +246,7 @@ function noteUserActivity() {
 function startSessionTracking() {
   if (!activityListenersInstalled) {
     activityListenersInstalled = true;
-    for (const eventName of ["pointerdown", "keydown", "touchstart", "wheel", "focusin"]) {
+    for (const eventName of ["pointerdown", "pointermove", "keydown", "touchstart", "wheel", "focusin", "input"]) {
       document.addEventListener(eventName, noteUserActivity, { passive: true });
     }
     document.addEventListener("visibilitychange", () => {
@@ -368,19 +368,28 @@ async function restoreAgentNotificationSetup() {
   }
 }
 async function initializeBackend() {
+  let sessionRestored = false;
   try {
-    const health = await apiRequest("/api/health"); state.backendError = ""; state.demoAccess = health.demoAccess || null;
     const user = await restoreSession();
     if (!user) { state.session.authenticated = false; state.loginOpen = true; render(); return; }
     state.session = { ...user, role: user.role === "customer" ? "user" : "agent", authenticated: true };
+    sessionRestored = true;
+    state.loginOpen = false;
+    state.backendError = "";
     startSessionTracking();
+    const health = await apiRequest("/api/health"); state.demoAccess = health.demoAccess || null;
     await restoreAgentNotificationSetup(); await refreshWorkspace(); const claimId=new URL(globalThis.location.href).searchParams.get("claim"); if(claimId&&state.claims.some(claim=>claim.id===claimId)){state.selectedClaimId=claimId;state.active="claims";} state.loginOpen = false; state.notice = "Connected to the secure workspace."; connectLiveEvents();
   } catch (error) {
-    state.session.authenticated = false; state.loginOpen = true;
     state.backendError = error instanceof Error ? error.message : "The claims server could not be reached. Check the backend deployment and its /api route.";
-    state.notice = "";
+    if (sessionRestored) {
+      state.loginOpen = false;
+      state.notice = "Your session is still active, but workspace data could not refresh. Try again when the connection is restored.";
+    } else {
+      state.session.authenticated = false; state.loginOpen = true; state.notice = "";
+    }
+  } finally {
+    render();
   }
-  render();
 }
 function visibleNavigation() {
   return state.session.role === "user"
@@ -816,14 +825,20 @@ function bindEvents() {
     event.preventDefault();
     const data = Object.fromEntries(new FormData(event.currentTarget));
     const button = event.currentTarget.querySelector("button[type=submit]"); button.disabled = true;
+    let signedIn = false;
     try {
       const user = await signIn(data.email, data.password);
       state.assistantHistory=[]; state.assistantBusy=false;
       state.session = { ...user, role: user.role === "customer" ? "user" : "agent", authenticated: true };
+      signedIn = true;
+      state.loginOpen = false;
       startSessionTracking();
       await restoreAgentNotificationSetup(); await refreshWorkspace(); const claimId=new URL(globalThis.location.href).searchParams.get("claim"); if(claimId&&state.claims.some(claim=>claim.id===claimId)){state.selectedClaimId=claimId;state.active="claims";} else state.active = "dashboard"; state.loginOpen = false; state.notice = "Signed in to the workspace.";
       connectLiveEvents(); render();
-    } catch (error) { state.notice = error.message; render(); }
+    } catch (error) {
+      state.notice = signedIn ? "Signed in, but workspace data could not refresh. Your session remains active; try again when the connection is restored." : error.message;
+      render();
+    }
   });
   document.querySelectorAll("[data-logout]").forEach((el) => el.addEventListener("click", async (event) => {
     const button = event.currentTarget;

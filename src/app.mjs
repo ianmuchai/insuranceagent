@@ -596,7 +596,7 @@ function claimsView() {
   </article>` : '<article class="panel empty">Select a claim to review its details.</article>'}</div></section>`;
 }
 function leadRow(lead) {
-  return `<div class="data-row"><div><strong>${lead.name}</strong><span>${lead.product}</span></div><div><b>${fmtKES(lead.value)}</b><small>${lead.stage}</small></div></div>`;
+  return `<article class="data-row lead-recent-row"><div class="lead-recent-main"><strong>${escapeHtml(lead.name)}</strong><span>${escapeHtml(lead.product || "Insurance enquiry")}</span></div><div class="lead-recent-meta"><div><small>Estimated premium</small><b class="lead-recent-amount">${fmtKES(lead.value)}</b></div><div><small>Status</small><b class="lead-stage-badge">${escapeHtml(lead.stage)}</b></div></div></article>`;
 }
 
 function pipelineView() {

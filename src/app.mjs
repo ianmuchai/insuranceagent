@@ -83,6 +83,7 @@ const state = {
   selectedChatUserId: seedClients[0].id,
   chatMessages: [],
   claimUpdates: [],
+  notificationsExpanded: false,
 };
 
 function restoreWorkspace() {}
@@ -665,8 +666,10 @@ function notificationActions(item) {
 }
 
 function notificationsView(notifications) {
-  const rows = notifications.map((item) => { const reviewed=state.reviewedNotifications?.includes(item.id); return `<article class="notification-card ${item.urgency} ${reviewed ? "reviewed" : ""}"><div><small>${item.type.replaceAll("_", " ")}</small><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.detail)}</p><span>Parties: ${(item.relevantParties||[]).map(escapeHtml).join(", ")}</span>${notificationActions(item)}</div><button data-notification="${escapeHtml(item.id)}" ${reviewed ? "disabled" : ""}>${reviewed ? "Reviewed" : "Mark reviewed"}</button></article>`; }).join("");
-  return `<section class="notification-grid"><article class="panel notification-summary"><div class="panel-title">Automatic Notification Rules</div><div class="rule-list"><span>Policy expiry alerts for overdue policies</span><span>Renewal reminders from today through 30 days</span><span>Referral follow-up prompts for active referred leads</span><span>Commission follow-up for overdue provider payments</span></div></article><article class="panel"><div class="panel-title">Notification Queue</div>${rows || '<div class="empty">No notifications require action.</div>'}</article></section>`;
+  const visibleNotifications = state.notificationsExpanded ? notifications : notifications.slice(0, 4);
+  const rows = visibleNotifications.map((item) => { const reviewed=state.reviewedNotifications?.includes(item.id); return `<article class="notification-card ${item.urgency} ${reviewed ? "reviewed" : ""}"><div><small>${item.type.replaceAll("_", " ")}</small><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.detail)}</p><span>Parties: ${(item.relevantParties||[]).map(escapeHtml).join(", ")}</span>${notificationActions(item)}</div><button data-notification="${escapeHtml(item.id)}" ${reviewed ? "disabled" : ""}>${reviewed ? "Reviewed" : "Mark reviewed"}</button></article>`; }).join("");
+  const queueControl = notifications.length > 4 ? `<button class="notification-more-button" data-notifications-more>${state.notificationsExpanded ? "Show less" : `See more (${notifications.length - 4})`}</button>` : "";
+  return `<section class="notification-grid"><article class="panel notification-summary"><div class="panel-title">Automatic Notification Rules</div><div class="rule-list"><span>Policy expiry alerts for overdue policies</span><span>Renewal reminders from today through 30 days</span><span>Referral follow-up prompts for active referred leads</span><span>Commission follow-up for overdue provider payments</span></div></article><article class="panel"><div class="panel-title">Notification Queue <span class="notification-queue-count">${notifications.length}</span></div><div class="notification-queue-list ${state.notificationsExpanded ? "expanded" : ""}">${rows || '<div class="empty">No notifications require action.</div>'}</div>${queueControl}</article></section>`;
 }
 function tasksView() {
   return `<section class="panel">${taskList(state.tasks)}</section>`;
@@ -832,6 +835,7 @@ function bindEvents() {
   document.querySelector(".search")?.addEventListener("input", (event) => { state.clientQuery = event.target.value; render(); });
   document.querySelectorAll("[data-setting]").forEach((el) => el.addEventListener("change", () => saveBackendAction("/api/settings",{[el.dataset.setting]:el.checked},"Settings updated.","PATCH")));
   document.querySelectorAll("[data-notification]").forEach((el) => el.addEventListener("click", async () => { try { await apiRequest("/api/notifications/review",{method:"POST",body:{sourceId:el.dataset.notification}}); state.reviewedNotifications=[...new Set([...(state.reviewedNotifications||[]),el.dataset.notification])]; state.notice="Notification marked reviewed."; } catch(error) { state.notice=error.message; } render(); }));
+  document.querySelector("[data-notifications-more]")?.addEventListener("click", () => { state.notificationsExpanded = !state.notificationsExpanded; render(); });
   document.querySelectorAll("[data-contact]").forEach((el) => el.addEventListener("click", () => { const [channel] = el.dataset.contact.split(":"); state.notice = `${channel === "sms" ? "SMS" : "WhatsApp"} composer opened.`; }));
   document.querySelector(".lead-form")?.addEventListener("submit", (event) => {
     event.preventDefault();

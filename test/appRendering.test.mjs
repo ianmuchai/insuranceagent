@@ -6,6 +6,7 @@ const app = readFileSync(new URL("../src/app.mjs", import.meta.url), "utf8");
 const api = readFileSync(new URL("../server/api.mjs", import.meta.url), "utf8");
 const auth = readFileSync(new URL("../server/auth.mjs", import.meta.url), "utf8");
 const server = readFileSync(new URL("../server/server.mjs", import.meta.url), "utf8");
+const vercelRouter = readFileSync(new URL("../api/router.mjs", import.meta.url), "utf8");
 const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 
 test("renewal rows render a real days remaining cell between date and status", () => {
@@ -88,6 +89,7 @@ test("sessions survive page reloads and expire after five minutes idle on client
   assert.match(auth, /SESSION_TTL_SECONDS = 5 \* 60/);
   assert.match(auth, /UPDATE sessions SET expires_at=\?/);
   assert.match(server, /setSessionCookie\(res,parseCookie\(req\.headers\.cookie\),SESSION_TTL_SECONDS\)/);
+  assert.match(vercelRouter, /auth\.setSessionCookie\(response\.stream, sessionToken, auth\.SESSION_TTL_SECONDS\)/);
 });
 
 test("the header reporting period is calculated instead of showing stale dates", () => {

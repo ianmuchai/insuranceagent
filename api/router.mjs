@@ -27,6 +27,9 @@ function createNodeResponse() {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "X-Frame-Options": "DENY",
+    "X-Permitted-Cross-Domain-Policies": "none",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
     "Cache-Control": "no-store",
   });
@@ -77,7 +80,12 @@ export default {
         common.json(response.stream, 404, { error: "Not found." });
       } else {
         common.origin(req);
-        const session = auth.getSession(auth.parseCookie(req.headers.cookie));
+        const sessionToken = auth.parseCookie(req.headers.cookie);
+        const session = auth.getSession(sessionToken);
+        // Vercel serves this router instead of server/server.mjs. Refresh the
+        // browser cookie on every valid request so active sessions can slide
+        // past the five-minute idle window without losing the cookie itself.
+        if (session) auth.setSessionCookie(response.stream, sessionToken, auth.SESSION_TTL_SECONDS);
         try {
           if (request.method === "OPTIONS") {
             response.stream.writeHead(204, {

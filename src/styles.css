@@ -2240,3 +2240,128 @@ td { color: #334155; }
   .report-date-filter label { min-width: 0; }
   .customer-account-form { grid-template-columns: 1fr; }
 }
+
+/* Workspace-wide screen polish and customer directory ergonomics. */
+.main > section { min-width: 0; }
+.main .panel { min-width: 0; }
+.main button:not(.nav-item):not(.bell) { transition: background-color .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease, transform .16s ease; }
+.main input, .main select, .main textarea { min-width: 0; }
+.main label { line-height: 1.4; }
+.main .lead-form label, .main .quote-form label, .main .fnol-form label, .main .claim-update-form label, .main .agent-form label, .main .client-form label, .main .policy-form label, .main .account-form label { display: grid; align-content: start; gap: 6px; color: #53647a; font-size: 12px; font-weight: 600; }
+.main .lead-form input, .main .quote-form input, .main .fnol-form input, .main .claim-update-form input, .main .agent-form input, .main .client-form input, .main .policy-form input, .main .account-form input, .main .fnol-form select, .main .claim-update-form select, .main .agent-form select, .main .client-form select, .main .policy-form select, .main .account-form select { width: 100%; }
+.main .lead-form input, .main .quote-form input, .main .fnol-form input, .main .claim-update-form input, .main .agent-form input, .main .client-form input, .main .policy-form input, .main .account-form input, .main .fnol-form select, .main .claim-update-form select, .main .agent-form select, .main .client-form select, .main .policy-form select, .main .account-form select { background-color: #fff; }
+.main .panel-title { gap: 12px; }
+.main .table-wrap { border: 1px solid #e7edf3; border-radius: 11px; }
+.main .table-wrap table { border-collapse: separate; border-spacing: 0; }
+.main .table-wrap th { position: sticky; top: 0; z-index: 1; background: #f7f9fc; }
+.main .table-wrap tr:last-child td { border-bottom: 0; }
+.main .table-wrap tbody tr:hover { background: #f8fbfd; }
+.main .empty { color: #748397; }
+.main .claim-queue-row, .main .renewal-card, .main .task-row, .main .lead-card, .main .notification-card, .main .agent-profile-card { transition: border-color .16s ease, background .16s ease, box-shadow .16s ease; }
+.main .claim-queue-row:hover, .main .renewal-card:hover, .main .lead-card:hover, .main .agent-profile-card:hover { border-color: #cbd8e5; box-shadow: 0 4px 12px rgba(18, 45, 75, .06); }
+.renewal-card-link { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; color: inherit; text-align: left; cursor: pointer; }
+.renewal-card-link:hover, .renewal-card-link:focus-visible { background: #f5f9fc; outline: 2px solid rgba(23, 110, 229, .2); outline-offset: 1px; }
+.renewal-card-link .renewal-card-main, .renewal-card-link .renewal-card-date { display: block; }
+.renewal-card-link .renewal-card-main > strong { display: block; color: #26364b; font-size: 12px; }
+.renewal-card-link .renewal-card-date { position: relative; min-width: 94px; padding-right: 15px; text-align: right; }
+.renewal-card-link .renewal-card-date i { position: absolute; top: 50%; right: 0; color: #8191a3; font-size: 20px; font-style: normal; transform: translateY(-50%); }
+.client-policy-card.is-renewal-target { border-color: #83b9e0; background: #f0f8fd; box-shadow: 0 0 0 3px rgba(23, 110, 229, .1); scroll-margin: 24px; }
+.main .lead-form label { display: grid; gap: 5px; }
+.main .lead-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.main .lead-form button { grid-column: 1 / -1; }
+.main .claim-queue { position: sticky; top: 14px; max-height: calc(100vh - 150px); overflow: auto; }
+.main .fnol-panel, .main .claim-detail, .main .report-panel, .main .provider-panel { overflow: hidden; }
+.main .claim-metrics article { border-radius: 13px; }
+.main .claim-detail-heading h2 { letter-spacing: -.03em; }
+.main .upload-box { border-radius: 12px; background: #f8fbfd; }
+.main .kanban { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(205px, 1fr); grid-template-columns: none; overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 8px; scrollbar-width: thin; }
+.main .kanban-col { min-width: 0; min-height: 340px; }
+.main .kanban-title { display: flex; align-items: center; justify-content: space-between; min-height: 34px; padding: 0 2px 9px; border-bottom: 1px solid #e1e8f0; }
+.main .lead-card { position: relative; }
+.main .lead-card > div { justify-content: flex-start; }
+.main .notification-card { border-radius: 12px; }
+.main .notification-card > button { flex: 0 0 auto; }
+.main .settings-grid { align-items: center; }
+.main .account-list { overflow-x: auto; }
+.main .account-list > div { min-width: 480px; }
+.main .user-dashboard-welcome, .main .portal-welcome { border-radius: 14px; }
+.main .portal-layout { align-items: start; }
+.main .portal-main, .main .portal-side { min-width: 0; }
+.main .portal-form-panel, .main .portal-claims-panel, .main .portal-agent-panel, .main .portal-updates-panel { border-radius: 14px; }
+.main .agent-profile-card { border-radius: 14px; }
+.clients-workspace { display: grid; gap: 14px; min-width: 0; }
+.clients-toolbar { display: flex; align-items: end; justify-content: space-between; gap: 18px; padding: 2px 2px 4px; }
+.clients-toolbar h2 { margin: 4px 0; font-size: 23px; letter-spacing: -.035em; }
+.clients-toolbar p { margin: 0; color: #6c7b8f; font-size: 13px; }
+.client-toolbar-actions { display: flex; align-items: end; gap: 10px; }
+.client-search-wrap { display: grid; gap: 4px; min-width: min(320px, 32vw); color: #718096; font-size: 10px; }
+.client-search-wrap input { min-height: 42px; padding-left: 13px; background: white; }
+.client-search-wrap small { color: #8693a3; text-align: right; }
+.client-toolbar-actions > .primary { min-height: 42px; padding: 0 16px; white-space: nowrap; }
+.client-create-form { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(150px, .8fr) auto auto; align-items: end; gap: 11px; padding: 15px; border: 1px solid #dce7f0; border-radius: 13px; background: #f7fbfe; }
+.client-create-form label { display: grid; gap: 5px; color: #53647a; font-size: 11px; font-weight: 650; }
+.client-create-form input { min-height: 41px; }
+.client-create-form > span { padding: 0 4px 11px; color: #64748b; font-size: 11px; white-space: nowrap; }
+.client-create-form button { min-height: 41px; padding: 0 15px; }
+.crm-layout { grid-template-columns: minmax(275px, .78fr) minmax(0, 1.65fr); align-items: start; gap: 14px; }
+.client-list { gap: 0; padding: 0; overflow: hidden; }
+.client-list-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 17px 12px; border-bottom: 1px solid #edf1f5; }
+.client-list-heading strong { color: #28384d; font-size: 13px; }
+.client-list-heading span { color: #77869a; font-size: 11px; }
+.client-list-items { display: grid; gap: 4px; max-height: min(60vh, 580px); overflow-y: auto; padding: 8px; scrollbar-width: thin; }
+.client-list-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) 18px; align-items: center; gap: 10px; width: 100%; min-height: 69px; padding: 10px; border: 1px solid transparent; border-radius: 11px; background: transparent; color: #1d2d42; text-align: left; cursor: pointer; }
+.client-list-row:hover { background: #f5f9fc; }
+.client-list-row.active { border-color: #c9ddec; background: #eef6fb; box-shadow: inset 3px 0 #176ee5; }
+.client-list-avatar { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid #dce7f0; border-radius: 11px; background: white; color: #28618c; font-size: 14px; font-weight: 700; }
+.client-list-copy { display: grid; min-width: 0; gap: 3px; }
+.client-list-copy strong { overflow: hidden; color: #26364b; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.client-list-copy small { overflow: hidden; color: #77869a; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.client-list-copy em { color: #708196; font-size: 9px; font-style: normal; }
+.client-list-arrow { color: #8a9aab; text-align: center; }
+.client-pagination { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-top: 1px solid #edf1f5; color: #728196; font-size: 10px; }
+.client-pagination > div { display: flex; align-items: center; gap: 8px; }
+.client-pagination button { min-height: 31px; padding: 0 9px; border: 1px solid #e0e7ee; border-radius: 8px; background: white; color: #38516a; font-size: 10px; }
+.client-pagination button:disabled { opacity: .45; cursor: default; }
+.client-detail { min-height: 390px; }
+.client-detail-head { align-items: center; padding-bottom: 14px; border-bottom: 1px solid #edf1f5; }
+.client-detail-head h2 { color: #1d2d42; font-size: 22px; letter-spacing: -.04em; }
+.client-detail-head p { color: #758398; font-size: 12px; }
+.client-profile-section { margin-top: 17px; }
+.client-profile-section > .client-section-title h3 { color: #2c3c51; font-size: 13px; }
+.client-policy-card { border-radius: 12px; background: #f9fbfd; }
+.customer-account-panel { margin-top: 17px; }
+.customer-select-search, .account-profile-search { min-height: 34px!important; margin-top: 6px; font-size: 11px!important; }
+.client-list-row:focus-visible, .client-pagination button:focus-visible { outline: 3px solid rgba(23, 110, 229, .22); outline-offset: 2px; }
+.customer-select-search, .account-profile-search { order: -1; }
+.page-empty { display: grid; align-content: center; justify-items: start; gap: 5px; min-height: 140px; padding: 18px; border: 1px dashed #d8e3ec; border-radius: 12px; background: #f9fbfd; }
+.page-empty strong { color: #31445c; font-size: 13px; }
+.page-empty span { color: #748397; font-size: 11px; line-height: 1.5; }
+.page-empty-compact { min-height: 88px; padding: 12px; border: 0; background: #f8fafc; }
+.section-intro { margin-bottom: 16px; }
+.section-intro h2 { margin: 5px 0; color: #20334b; font-size: 19px; }
+.section-intro p { margin: 0; color: #708096; font-size: 12px; }
+.panel-count, .directory-count { display: inline-flex; align-items: center; min-height: 23px; padding: 0 8px; border-radius: 999px; background: #edf4f9; color: #526d84; font-size: 10px; font-weight: 650; }
+.recent-leads-panel { max-height: 720px; overflow: auto; }
+.recent-leads-panel .panel-title { position: sticky; top: 0; z-index: 1; padding: 4px 0 10px; background: #fff; }
+.customer-account-panel .client-section-title > span { white-space: nowrap; }
+.main .assistant-empty { display: grid; gap: 5px; padding: 18px; color: #64748b; font-size: 12px; }
+.main .assistant-empty strong { color: #31445c; font-size: 13px; }
+@media (max-width: 1000px) {
+  .crm-layout { grid-template-columns: minmax(245px, .75fr) minmax(0, 1.45fr); }
+  .client-search-wrap { min-width: 210px; }
+  .client-create-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 780px) {
+  .clients-toolbar { align-items: stretch; flex-direction: column; gap: 12px; }
+  .client-toolbar-actions { align-items: stretch; flex-direction: column; }
+  .client-search-wrap { min-width: 0; }
+  .client-create-form { grid-template-columns: minmax(0, 1fr); }
+  .client-create-form > span { padding: 0; }
+  .client-create-form button { width: 100%; }
+  .crm-layout { grid-template-columns: minmax(0, 1fr); }
+  .client-list-items { max-height: 360px; }
+  .client-detail-head { align-items: stretch; }
+  .main .lead-form { grid-template-columns: minmax(0, 1fr); }
+  .main .lead-form button { grid-column: auto; }
+  .main .claim-queue { position: static; max-height: 370px; }
+}

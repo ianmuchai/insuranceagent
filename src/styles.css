@@ -2170,6 +2170,50 @@ body { font-family:Inter,"Segoe UI",Roboto,Arial,sans-serif; font-size:13px; col
 .lead-recent-meta small { color:var(--muted); font-size:10px; }
 .lead-recent-amount { color:#172b42; font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .lead-stage-badge { justify-self:start; padding:4px 8px; border:1px solid #cfe1ef; background:#f0f7fc; color:#205b85; font-size:10px; line-height:1.2; white-space:nowrap; }
+
+/* Refined workspace type and surfaces. Sidebar navigation keeps its existing look. */
+body { font-family: Inter, "Aptos", "Segoe UI", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.012em; }
+.main { color: #162338; }
+.main h1, .main h2, .main h3, .main strong, .main .panel-title { letter-spacing: -.025em; }
+.main h1 { font-size: 29px; font-weight: 720; line-height: 1.2; }
+.main p { line-height: 1.55; }
+.topbar p { font-size: 14px; }
+.stat-card, .panel { border-radius: 14px; border-color: #e5ebf2; box-shadow: 0 3px 10px rgba(15, 35, 58, .035), 0 14px 32px rgba(15, 35, 58, .035); }
+.stat-card { padding: 20px; transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+.stat-card:hover { transform: translateY(-2px); border-color: #cbd9e7; box-shadow: 0 9px 24px rgba(15, 35, 58, .09); }
+.stat-card small { color: #66768a; font-size: 12px; font-weight: 650; }
+.stat-card strong { margin: 10px 0 6px; font-size: 30px; font-weight: 720; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
+.panel { padding: 22px; }
+.panel-title { font-size: 15px; font-weight: 700; }
+.renewal-card, .data-row, .task-row, .lead-card, .client-list-row, .client-policy-card, .client-claim-card { border-radius: 11px; border-color: #e6ebf1; }
+.renewal-card, .data-row, .task-row { padding: 15px; }
+.lead-card { padding: 15px; box-shadow: 0 2px 5px rgba(15, 35, 58, .025); }
+.kanban-col { border-radius: 13px; background: #f3f6fa; border-color: #e7edf3; }
+.kanban-title { color: #53647a; font-size: 12px; font-weight: 700; }
+input, select { min-height: 43px; border-radius: 9px; border-color: #dce4ed; color: #17263a; }
+input::placeholder { color: #98a5b5; }
+.primary { border-radius: 9px; background: #176ee5; box-shadow: 0 4px 10px rgba(23, 110, 229, .18); }
+.primary:hover { background: #0e5dce; }
+.filters button, .client-list button, .lead-card button, td button { border-radius: 9px; }
+table { font-size: 13px; }
+th { font-size: 11px; font-weight: 700; letter-spacing: .015em; text-transform: uppercase; }
+td { color: #334155; }
+.empty { padding: 14px; }
+@media (max-width: 780px) {
+  .main h1 { font-size: 25px; }
+  .panel { padding: 17px; }
+}
+
+/* Keep emphasis crisp and the reporting period calm and legible. */
+.main strong, .main b { font-weight: 620; letter-spacing: -.018em; }
+.main .panel-title { font-weight: 650; letter-spacing: -.012em; }
+.main .stat-card strong, .main .summary-grid strong, .main .claim-metrics strong { font-weight: 650; letter-spacing: -.035em; }
+.main .date-btn { min-height: 42px; gap: 10px; padding: 0 13px; border-color: #e1e7ef; border-radius: 11px; background: #fff; color: #26364b; box-shadow: 0 2px 6px rgba(20, 38, 60, .045); }
+.main .date-btn .header-action-icon { display: grid; place-items: center; width: 29px; height: 29px; border-radius: 8px; background: #f1f5f9; color: #52647a; }
+.main .date-btn .header-action-icon svg { width: 15px; height: 15px; }
+.main .date-btn > strong { color: #26364b; font-size: 12px; font-weight: 600; letter-spacing: -.01em; }
+.main .date-btn .action-chevron { width: 14px; height: 14px; color: #8290a2; }
+.main .date-btn:hover { border-color: #cbd8e5; background: #f9fbfd; }
 @media (max-width:720px) {
   .client-list-row > button { grid-template-columns:minmax(0,1fr); }
   .client-list-row > button em { grid-column:1; grid-row:auto; }

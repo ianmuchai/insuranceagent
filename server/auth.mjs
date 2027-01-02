@@ -5,7 +5,7 @@ import { db } from "./database.mjs";
 const scrypt = promisify(scryptCallback);
 // The server-side session deadline is an idle timeout. getSession extends this
 // deadline whenever an authenticated request or activity heartbeat succeeds.
-export const SESSION_TTL_SECONDS = 5 * 60;
+export const SESSION_TTL_SECONDS = 8 * 60 * 60;
 export const COOKIE_NAME = process.env.NODE_ENV === "production" ? "__Host-bizyako_session" : "bizyako_session";
 const SESSION_TTL_MS = SESSION_TTL_SECONDS * 1000;
 

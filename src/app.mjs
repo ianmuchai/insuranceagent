@@ -197,7 +197,7 @@ let loginCarouselTimer;
 let notificationReady = false;
 let notificationSetupMessage = "";
 let notificationSetupBusy = false;
-const SESSION_IDLE_MS = 5 * 60 * 1000;
+const SESSION_IDLE_MS = 8 * 60 * 60 * 1000;
 let lastUserActivityAt = 0;
 let lastSessionHeartbeatAt = 0;
 let idleLogoutTimer;
@@ -234,7 +234,7 @@ async function logoutForInactivity() {
   // Change the screen at the exact idle deadline; network latency must not keep
   // an idle user inside the workspace. The server also enforces its own deadline.
   void signOut().catch(() => {});
-  finishLocalLogout("Signed out after five minutes of inactivity. Please log in again.");
+  finishLocalLogout("Signed out after eight hours of inactivity. Please log in again.");
 }
 function noteUserActivity() {
   if (!isLoggedIn()) return;
@@ -383,8 +383,18 @@ async function initializeBackend() {
     state.loginOpen = false;
     state.backendError = "";
     startSessionTracking();
-    const health = await apiRequest("/api/health"); state.demoAccess = health.demoAccess || null;
-    await restoreAgentNotificationSetup(); await refreshWorkspace(); const claimId=new URL(globalThis.location.href).searchParams.get("claim"); if(claimId&&state.claims.some(claim=>claim.id===claimId)){state.selectedClaimId=claimId;state.active="claims";} state.loginOpen = false; state.notice = "Connected to the secure workspace."; connectLiveEvents();
+    render();
+    void apiRequest("/api/health").then((health) => { state.demoAccess = health.demoAccess || null; render(); }).catch(() => {});
+    void restoreAgentNotificationSetup();
+    try {
+      await refreshWorkspace();
+      const claimId = new URL(globalThis.location.href).searchParams.get("claim");
+      if (claimId && state.claims.some((claim) => claim.id === claimId)) { state.selectedClaimId = claimId; state.active = "claims"; }
+      state.notice = "Connected to the secure workspace.";
+      connectLiveEvents();
+    } catch {
+      state.notice = "Your session is active. Workspace data will retry when the connection is restored.";
+    }
   } catch (error) {
     state.backendError = error instanceof Error ? error.message : "The claims server could not be reached. Check the backend deployment and its /api route.";
     if (sessionRestored) {
@@ -422,6 +432,8 @@ const icon = {
   assistant: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.2a7.2 7.2 0 0 1-7.2 7.2H7l-4 2v-6.2a7.2 7.2 0 1 1 14.4-3"/><path d="M7.5 11.5h4M7.5 14.5h2.8"/><path d="m17.2 3.4.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8z"/></svg>',
   chat: '<svg viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-4 2v-6.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8 10h8M8 13h5"/></svg>',
   mobile: '<svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg>',
+  install: '<svg viewBox="0 0 24 24"><path d="M12 3v11m0 0 4-4m-4 4-4-4"/><path d="M5 15v5h14v-5"/></svg>',
+  logout: '<svg viewBox="0 0 24 24"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></svg>',
   follow: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   policy: '<svg viewBox="0 0 24 24"><path d="M7 3h10l3 4v14H4V3h3z"/><path d="m8 14 2.5 2.5L16 11"/></svg>',
   claims: '<svg viewBox="0 0 24 24"><path d="M7 3h10l3 4v14H4V3h3z"/><path d="M8 12h8M8 16h5M15 3v5h5"/></svg>',
@@ -462,7 +474,6 @@ function render() {
   const notifications = [...persisted,...generated];
   const profile = currentProfile();
   const nav = visibleNavigation();
-  const period = reportingPeriod();
   document.querySelector("#app").innerHTML = `
     <div class="app-shell role-${state.session.role}">
       <aside class="sidebar">
@@ -477,7 +488,7 @@ function render() {
       <main class="main">
         <header class="topbar">
           <div><h1>${state.active === "dashboard" ? `Welcome back, ${escapeHtml(profile.name.split(" ")[0])}` : titleFor(state.active)}</h1><p>${subtitleFor(state.active)}</p></div>
-          <div class="top-actions"><button class="install-app-button" data-install-app>${icon.mobile}<span>Get the app</span></button><button class="login-button" data-logout>Log out</button>${state.session.role === "agent" && state.active !== "dashboard" ? `<div class="route-controls" aria-label="Page navigation"><button class="arrow-btn back-btn" data-history="back" aria-label="Go to previous section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Back</span></button><button class="arrow-btn next-btn" data-history="next" aria-label="Go to next section"><span>Next</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>` : ""}<button class="date-btn" data-nav="reports" aria-label="${period.accessible}"><span class="header-action-icon">${icon.calendar}</span><strong>${period.label}</strong><svg class="action-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button><button class="bell" data-nav="notifications" aria-label="Open notifications"><span class="header-action-icon">${icon.bell}</span><span class="notification-count">${state.session.role === "agent" ? notifications.length + state.claimUpdates.filter((update) => !update.read).length : state.claimUpdates.filter((update) => update.userId === currentUser().id).length}</span></button></div>
+          <div class="top-actions"><button class="install-app-button" data-install-app>${icon.install}<span>Get the app</span></button><button class="login-button" data-logout>${icon.logout}<span>Log out</span></button>${state.session.role === "agent" && state.active !== "dashboard" ? `<div class="route-controls" aria-label="Page navigation"><button class="arrow-btn back-btn" data-history="back" aria-label="Go to previous section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Back</span></button><button class="arrow-btn next-btn" data-history="next" aria-label="Go to next section"><span>Next</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>` : ""}<button class="bell" data-nav="notifications" aria-label="Open notifications"><span class="header-action-icon">${icon.bell}</span><span class="notification-count">${state.session.role === "agent" ? notifications.length + state.claimUpdates.filter((update) => !update.read).length : state.claimUpdates.filter((update) => update.userId === currentUser().id).length}</span></button></div>
         </header>
         <div class="notice" role="status">${escapeHtml(state.notice)}</div>
         ${state.active === "dashboard" ? (state.session.role === "agent" ? dashboard(metrics) : userDashboard()) : ""}
@@ -501,14 +512,6 @@ function render() {
 
 function titleFor(id) {
   return { claims: "Claims desk", leads: "Leads", pipeline: "Pipeline", renewals: "Renewals", clients: "Clients", quotes: "Quote Comparison", commissions: "Commissions", notifications: "Notifications", tasks: "Tasks", reports: "Reports", settings: "Settings", agents: "Agent profiles", portal: "My insurance" }[id];
-}
-
-function reportingPeriod() {
-  const end = new Date();
-  const start = new Date(end);
-  start.setDate(start.getDate() - 30);
-  const format = (date) => new Intl.DateTimeFormat("en-KE", { day: "numeric", month: "short", year: "numeric" }).format(date);
-  return { label: `${format(start)} – ${format(end)}`, accessible: `Reporting period from ${format(start)} through ${format(end)}` };
 }
 
 function subtitleFor(id) {
@@ -872,8 +875,20 @@ function bindEvents() {
       signedIn = true;
       state.loginOpen = false;
       startSessionTracking();
-      await restoreAgentNotificationSetup(); await refreshWorkspace(); const claimId=new URL(globalThis.location.href).searchParams.get("claim"); if(claimId&&state.claims.some(claim=>claim.id===claimId)){state.selectedClaimId=claimId;state.active="claims";} else state.active = "dashboard"; state.loginOpen = false; state.notice = "Signed in to the workspace.";
-      connectLiveEvents(); render();
+      state.active = "dashboard";
+      state.notice = "Signed in. Loading your workspace…";
+      render();
+      void restoreAgentNotificationSetup();
+      try {
+        await refreshWorkspace();
+        const claimId = new URL(globalThis.location.href).searchParams.get("claim");
+        if (claimId && state.claims.some((claim) => claim.id === claimId)) { state.selectedClaimId = claimId; state.active = "claims"; }
+        state.notice = "Signed in to the workspace.";
+        connectLiveEvents();
+      } catch {
+        state.notice = "Signed in. Workspace data will retry when the connection is restored.";
+      }
+      render();
     } catch (error) {
       state.notice = signedIn ? "Signed in, but workspace data could not refresh. Your session remains active; try again when the connection is restored." : error.message;
       render();
@@ -882,9 +897,9 @@ function bindEvents() {
   document.querySelectorAll("[data-logout]").forEach((el) => el.addEventListener("click", async (event) => {
     const button = event.currentTarget;
     if (button.disabled) return;
-    const originalLabel = button.textContent;
+    const originalLabel = button.innerHTML;
     button.disabled = true;
-    button.textContent = "Signing out…";
+    button.innerHTML = `${icon.logout}<span>Signing out…</span>`;
     try {
       await signOut();
       finishLocalLogout("Signed out.");
@@ -905,7 +920,7 @@ function bindEvents() {
     } finally {
       if (button.isConnected && isLoggedIn()) {
         button.disabled = false;
-        button.textContent = originalLabel;
+        button.innerHTML = originalLabel;
       }
     }
   }));

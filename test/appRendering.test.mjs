@@ -71,29 +71,31 @@ test("customer dashboard welcome banner is independent from claim portal layout"
 
 test("agents restore notification service when returning to an already authorized device", () => {
   assert.match(app, /async function restoreAgentNotificationSetup\(\)/);
-  assert.match(app, /await restoreAgentNotificationSetup\(\); await refreshWorkspace\(\)/);
+  assert.match(app, /void restoreAgentNotificationSetup\(\)/);
   assert.match(app, /navigator\.serviceWorker\.ready/);
 });
 
-test("sessions survive page reloads and expire after five minutes idle on client and server", () => {
+test("sessions survive page reloads and expire after eight hours idle on client and server", () => {
   assert.doesNotMatch(app, /navigationType === "reload"/);
   assert.match(app, /const user = await restoreSession\(\);[\s\S]*?state\.session = \{ \.\.\.user/);
   assert.match(app, /startSessionTracking\(\);/);
-  assert.match(app, /sessionRestored = true;[\s\S]*?state\.loginOpen = false;[\s\S]*?const health = await apiRequest\("\/api\/health"\)/);
+  assert.match(app, /sessionRestored = true;[\s\S]*?state\.loginOpen = false;[\s\S]*?void apiRequest\("\/api\/health"\)/);
   assert.match(app, /if \(sessionRestored\) \{[\s\S]*?state\.loginOpen = false/);
   assert.match(app, /"pointermove"/);
   assert.match(app, /let signedIn = false;[\s\S]*?signedIn = true;[\s\S]*?state\.loginOpen = false/);
-  assert.match(app, /SESSION_IDLE_MS = 5 \* 60 \* 1000/);
+  assert.match(app, /SESSION_IDLE_MS = 8 \* 60 \* 60 \* 1000/);
   assert.match(app, /setTimeout\(logoutForInactivity, SESSION_IDLE_MS\)/);
   assert.match(app, /apiRequest\("\/api\/auth\/me"\)/);
-  assert.match(auth, /SESSION_TTL_SECONDS = 5 \* 60/);
+  assert.match(auth, /SESSION_TTL_SECONDS = 8 \* 60 \* 60/);
   assert.match(auth, /UPDATE sessions SET expires_at=\?/);
   assert.match(server, /setSessionCookie\(res,parseCookie\(req\.headers\.cookie\),SESSION_TTL_SECONDS\)/);
   assert.match(vercelRouter, /auth\.setSessionCookie\(response\.stream, sessionToken, auth\.SESSION_TTL_SECONDS\)/);
 });
 
-test("the header reporting period is calculated instead of showing stale dates", () => {
-  assert.match(app, /function reportingPeriod\(\)/);
-  assert.match(app, /<strong>\$\{period\.label\}<\/strong>/);
-  assert.doesNotMatch(app, /6 September to 6 October 2026/);
+test("the header date control is removed while report date filters remain available", () => {
+  assert.doesNotMatch(app, /class="date-btn"/);
+  assert.match(app, /name="reportFrom"/);
+  assert.match(app, /name="reportTo"/);
+  assert.match(app, /data-logout>\$\{icon\.logout\}/);
+  assert.match(app, /data-install-app>\$\{icon\.install\}/);
 });

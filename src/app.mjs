@@ -390,7 +390,7 @@ async function initializeBackend() {
       await refreshWorkspace();
       const claimId = new URL(globalThis.location.href).searchParams.get("claim");
       if (claimId && state.claims.some((claim) => claim.id === claimId)) { state.selectedClaimId = claimId; state.active = "claims"; }
-      state.notice = "Connected to the secure workspace.";
+      state.notice = "";
       connectLiveEvents();
     } catch {
       state.notice = "Your session is active. Workspace data will retry when the connection is restored.";
@@ -487,8 +487,8 @@ function render() {
       </aside>
       <main class="main">
         <header class="topbar">
-          <div><h1>${state.active === "dashboard" ? `Welcome back, ${escapeHtml(profile.name.split(" ")[0])}` : titleFor(state.active)}</h1><p>${subtitleFor(state.active)}</p></div>
-          <div class="top-actions"><button class="install-app-button" data-install-app>${icon.install}<span>Get the app</span></button><button class="login-button" data-logout>${icon.logout}<span>Log out</span></button>${state.session.role === "agent" && state.active !== "dashboard" ? `<div class="route-controls" aria-label="Page navigation"><button class="arrow-btn back-btn" data-history="back" aria-label="Go to previous section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Back</span></button><button class="arrow-btn next-btn" data-history="next" aria-label="Go to next section"><span>Next</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>` : ""}<button class="bell" data-nav="notifications" aria-label="Open notifications"><span class="header-action-icon">${icon.bell}</span><span class="notification-count">${state.session.role === "agent" ? notifications.length + state.claimUpdates.filter((update) => !update.read).length : state.claimUpdates.filter((update) => update.userId === currentUser().id).length}</span></button></div>
+          ${state.active === "dashboard" ? "" : `<div><h1>${titleFor(state.active)}</h1><p>${subtitleFor(state.active)}</p></div>`}
+          <div class="top-actions"><button class="install-app-button" data-install-app aria-label="Get the app" title="Get the app">${icon.install}<span aria-hidden="true">Get the app</span></button><button class="login-button" data-logout aria-label="Log out" title="Log out">${icon.logout}<span aria-hidden="true">Log out</span></button>${state.session.role === "agent" && state.active !== "dashboard" ? `<div class="route-controls" aria-label="Page navigation"><button class="arrow-btn back-btn" data-history="back" aria-label="Go to previous section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Back</span></button><button class="arrow-btn next-btn" data-history="next" aria-label="Go to next section"><span>Next</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>` : ""}<button class="bell" data-nav="notifications" aria-label="Open notifications"><span class="header-action-icon">${icon.bell}</span><span class="notification-count">${state.session.role === "agent" ? notifications.length + state.claimUpdates.filter((update) => !update.read).length : state.claimUpdates.filter((update) => update.userId === currentUser().id).length}</span></button></div>
         </header>
         <div class="notice" role="status">${escapeHtml(state.notice)}</div>
         ${state.active === "dashboard" ? (state.session.role === "agent" ? dashboard(metrics) : userDashboard()) : ""}
@@ -899,7 +899,7 @@ function bindEvents() {
     if (button.disabled) return;
     const originalLabel = button.innerHTML;
     button.disabled = true;
-    button.innerHTML = `${icon.logout}<span>Signing out…</span>`;
+    button.innerHTML = `${icon.logout}<span aria-hidden="true">Signing out…</span>`;
     try {
       await signOut();
       finishLocalLogout("Signed out.");

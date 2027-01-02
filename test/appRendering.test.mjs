@@ -96,6 +96,15 @@ test("the header date control is removed while report date filters remain availa
   assert.doesNotMatch(app, /class="date-btn"/);
   assert.match(app, /name="reportFrom"/);
   assert.match(app, /name="reportTo"/);
-  assert.match(app, /data-logout>\$\{icon\.logout\}/);
-  assert.match(app, /data-install-app>\$\{icon\.install\}/);
+  assert.match(app, /data-logout aria-label="Log out"[^>]*>\$\{icon\.logout\}/);
+  assert.match(app, /data-install-app aria-label="Get the app"[^>]*>\$\{icon\.install\}/);
+});
+
+test("dashboard header omits the greeting, subtitle, and connected notice", () => {
+  assert.match(app, /state\.active === "dashboard" \? "" : `<div><h1>/);
+  assert.doesNotMatch(app, /Welcome back, \$\{escapeHtml\(profile\.name/);
+  assert.doesNotMatch(app, /Here is what is happening with your insurance business today\./);
+  assert.doesNotMatch(app, /Connected to the secure workspace\./);
+  assert.match(css, /\.main \.install-app-button:hover > span/);
+  assert.match(css, /\.main \.login-button:focus-visible > span/);
 });

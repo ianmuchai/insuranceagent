@@ -2214,9 +2214,13 @@ td { color: #334155; }
 .main .install-app-button:focus-visible, .main .login-button:focus-visible { outline: 3px solid rgba(23, 110, 229, .18); outline-offset: 2px; }
 .main .login-button { border-color: #e7eaf0; color: #57677b; }
 .main .login-button:disabled { opacity: .7; cursor: progress; }
+.main .install-app-button, .main .login-button { position: relative; width: 42px; min-width: 42px; padding: 0; }
+.main .install-app-button > span, .main .login-button > span { position: absolute; z-index: 20; top: calc(100% + 9px); left: 50%; width: max-content; max-width: 180px; padding: 7px 10px; border: 1px solid #dbe4ed; border-radius: 8px; background: #20334b; color: #fff; font-size: 11px; font-weight: 600; line-height: 1.2; box-shadow: 0 6px 16px rgba(18, 38, 61, .16); opacity: 0; pointer-events: none; transform: translate(-50%, -3px); transition: opacity .14s ease, transform .14s ease; }
+.main .install-app-button:hover > span, .main .install-app-button:focus-visible > span, .main .login-button:hover > span, .main .login-button:focus-visible > span { opacity: 1; transform: translate(-50%, 0); }
+.main .install-app-button:disabled > span, .main .login-button:disabled > span { opacity: 0; }
 .main .bell { min-width: 42px; min-height: 42px; width: 42px; height: 42px; border-radius: 11px; }
 @media (max-width: 620px) {
-  .main .install-app-button, .main .login-button { min-height: 38px; padding: 0 10px; }
+  .main .install-app-button, .main .login-button { width: 38px; min-width: 38px; min-height: 38px; padding: 0; }
   .main .bell { min-width: 38px; min-height: 38px; width: 38px; height: 38px; }
 }
 .report-date-filter { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }

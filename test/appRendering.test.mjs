@@ -105,6 +105,8 @@ test("dashboard header omits the greeting, subtitle, and connected notice", () =
   assert.doesNotMatch(app, /Welcome back, \$\{escapeHtml\(profile\.name/);
   assert.doesNotMatch(app, /Here is what is happening with your insurance business today\./);
   assert.doesNotMatch(app, /Connected to the secure workspace\./);
+  assert.doesNotMatch(app, /Signed in\. Loading your workspace/);
+  assert.match(app, /state\.notice \? `<div class="notice" role="status">/);
   assert.match(css, /\.main \.install-app-button:hover > span/);
   assert.match(css, /\.main \.login-button:focus-visible > span/);
 });

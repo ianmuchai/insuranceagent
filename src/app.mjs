@@ -134,7 +134,7 @@ if (globalThis.addEventListener) {
 }
 
 if (globalThis.navigator?.serviceWorker && globalThis.location?.protocol !== "file:") {
-  globalThis.navigator.serviceWorker.register("./sw.js").catch(() => {});
+  globalThis.navigator.serviceWorker.register("./sw.js?v=24").catch(() => {});
 }
 const navItems = [
   ["dashboard", "Dashboard", "home"],
@@ -349,7 +349,7 @@ async function enableAgentNotifications() {
     if (!globalThis.navigator?.serviceWorker) throw new Error("This browser cannot run the notification service worker. Try Chrome, Edge, or Firefox over HTTPS.");
     if (Notification.permission === "default") await Notification.requestPermission();
     if (Notification.permission !== "granted") throw new Error(Notification.permission === "denied" ? "Notifications are blocked for this site. Allow them in the browser's site settings, then choose Retry setup." : "Notification permission was not granted. Choose Allow in the browser prompt.");
-    await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    await navigator.serviceWorker.register("/sw.js?v=24", { scope: "/" });
     const readyRegistration = await new Promise((resolve, reject) => {
       const timeout = globalThis.setTimeout(() => reject(new Error("The notification service did not start. Check whether the browser is blocking this site's service worker, then retry.")), 12000);
       navigator.serviceWorker.ready.then((active) => { globalThis.clearTimeout(timeout); resolve(active); }, (error) => { globalThis.clearTimeout(timeout); reject(error); });
@@ -370,7 +370,7 @@ async function enableAgentNotifications() {
 async function restoreAgentNotificationSetup() {
   if (state.session.role !== "agent" || !globalThis.isSecureContext || !globalThis.Notification || Notification.permission !== "granted" || !globalThis.navigator?.serviceWorker) return;
   try {
-    await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    await navigator.serviceWorker.register("/sw.js?v=24", { scope: "/" });
     const registration = await navigator.serviceWorker.ready;
     notificationReady = typeof registration.showNotification === "function";
     if (notificationReady) connectLiveEvents();
@@ -401,14 +401,14 @@ async function initializeBackend() {
       state.notice = "";
       connectLiveEvents();
     } catch {
-      state.notice = "Your session is active. Workspace data will retry when the connection is restored.";
+      state.notice = "";
     }
   } catch (error) {
     if (generation !== authGeneration) return;
     state.backendError = error instanceof Error ? error.message : "The claims server could not be reached. Check the backend deployment and its /api route.";
     if (sessionRestored) {
       state.loginOpen = false;
-      state.notice = "Your session is still active, but workspace data could not refresh. Try again when the connection is restored.";
+      state.notice = "";
     } else {
       state.session.authenticated = false; state.loginOpen = true; state.notice = "";
     }
@@ -499,7 +499,7 @@ function render() {
           ${state.active === "dashboard" ? "" : `<div><h1>${titleFor(state.active)}</h1><p>${subtitleFor(state.active)}</p></div>`}
           <div class="top-actions"><button class="install-app-button" data-install-app aria-label="Get the app" title="Get the app">${icon.install}<span aria-hidden="true">Get the app</span></button><button class="login-button" data-logout aria-label="Log out" title="Log out">${icon.logout}<span aria-hidden="true">Log out</span></button>${state.session.role === "agent" && state.active !== "dashboard" ? `<div class="route-controls" aria-label="Page navigation"><button class="arrow-btn back-btn" data-history="back" aria-label="Go to previous section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Back</span></button><button class="arrow-btn next-btn" data-history="next" aria-label="Go to next section"><span>Next</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>` : ""}<button class="bell" data-nav="notifications" aria-label="Open notifications"><span class="header-action-icon">${icon.bell}</span><span class="notification-count">${state.session.role === "agent" ? notifications.length + state.claimUpdates.filter((update) => !update.read).length : state.claimUpdates.filter((update) => update.userId === currentUser().id).length}</span></button></div>
         </header>
-        <div class="notice" role="status">${escapeHtml(state.notice)}</div>
+        ${state.notice ? `<div class="notice" role="status">${escapeHtml(state.notice)}</div>` : ""}
         ${state.active === "dashboard" ? (state.session.role === "agent" ? dashboard(metrics) : userDashboard()) : ""}
         ${state.active === "claims" ? claimsView() : ""}
         ${state.active === "leads" ? leadsView() : ""}
@@ -887,7 +887,7 @@ function bindEvents() {
       state.loginOpen = false;
       startSessionTracking();
       state.active = "dashboard";
-      state.notice = "Signed in. Loading your workspace…";
+      state.notice = "";
       render();
       void restoreAgentNotificationSetup();
       try {
@@ -897,7 +897,7 @@ function bindEvents() {
         state.notice = "";
         connectLiveEvents();
       } catch {
-        state.notice = "Signed in. Workspace data will retry when the connection is restored.";
+        state.notice = "";
       }
       render();
     } catch (error) {

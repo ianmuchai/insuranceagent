@@ -35,9 +35,7 @@ export async function signIn(email,password){
 export async function signOut(){await apiRequest("/api/auth/logout",{method:"POST",body:{}});csrfToken="";}
 export async function restoreSession(){
   const result=await apiRequest("/api/auth/me");
-  if(!result.authenticated){csrfToken="";return null;}
-  csrfToken=result.user.csrfToken;
-  return result.user;
+  return result.authenticated ? result.user : null;
 }
 export async function switchAgent(profileId){
   const result=await apiRequest("/api/auth/act-as",{method:"POST",body:{profileId}});

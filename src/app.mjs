@@ -203,6 +203,7 @@ let lastSessionHeartbeatAt = 0;
 let idleLogoutTimer;
 let sessionHeartbeatTimer;
 let activityListenersInstalled = false;
+let authGeneration = 0;
 const loginSlides = [
   { photo: "/assets/login-hero-welcome.jpg", fallback: "/assets/login-scene-office.svg", alt: "Smiling professional working on a laptop in an office" },
   { photo: "/assets/login-hero-consultation.jpg", fallback: "/assets/login-scene-office.svg", alt: "Advisor meeting with a customer in an office" },
@@ -216,6 +217,7 @@ function stopSessionTracking() {
   sessionHeartbeatTimer = null;
 }
 function finishLocalLogout(message) {
+  authGeneration += 1;
   stopSessionTracking();
   liveEvents?.close(); liveEvents = null;
   setCsrfToken("");
@@ -224,6 +226,13 @@ function finishLocalLogout(message) {
   state.session.authenticated = false; state.active = "dashboard"; state.notice = message;
   globalThis.history?.replaceState({ view: "dashboard" }, "", globalThis.location.pathname);
   render();
+}
+async function checkCurrentSession() {
+  const generation = authGeneration;
+  try {
+    const result = await apiRequest("/api/auth/me");
+    if (generation === authGeneration && !result?.authenticated && isLoggedIn()) finishLocalLogout("Your session expired. Please log in again.");
+  } catch {}
 }
 async function logoutForInactivity() {
   if (!isLoggedIn()) return;
@@ -244,9 +253,7 @@ function noteUserActivity() {
   idleLogoutTimer = setTimeout(logoutForInactivity, SESSION_IDLE_MS);
   if (now - lastSessionHeartbeatAt >= 60_000) {
     lastSessionHeartbeatAt = now;
-    void apiRequest("/api/auth/me").then((result) => {
-      if (!result?.authenticated && isLoggedIn()) finishLocalLogout("Your session expired. Please log in again.");
-    }).catch(() => {});
+    void checkCurrentSession();
   }
 }
 function startSessionTracking() {
@@ -270,9 +277,7 @@ function startSessionTracking() {
   sessionHeartbeatTimer = setInterval(() => {
     if (isLoggedIn() && Date.now() - lastUserActivityAt < SESSION_IDLE_MS - 30_000) {
       lastSessionHeartbeatAt = Date.now();
-      void apiRequest("/api/auth/me").then((result) => {
-        if (!result?.authenticated && isLoggedIn()) finishLocalLogout("Your session expired. Please log in again.");
-      }).catch(() => {});
+      void checkCurrentSession();
     }
   }, 60_000);
 }
@@ -375,9 +380,12 @@ async function restoreAgentNotificationSetup() {
 }
 async function initializeBackend() {
   let sessionRestored = false;
+  const generation = authGeneration;
   try {
     const user = await restoreSession();
+    if (generation !== authGeneration) return;
     if (!user) { state.session.authenticated = false; state.loginOpen = true; render(); return; }
+    setCsrfToken(user.csrfToken);
     state.session = { ...user, role: user.role === "customer" ? "user" : "agent", authenticated: true };
     sessionRestored = true;
     state.loginOpen = false;
@@ -396,6 +404,7 @@ async function initializeBackend() {
       state.notice = "Your session is active. Workspace data will retry when the connection is restored.";
     }
   } catch (error) {
+    if (generation !== authGeneration) return;
     state.backendError = error instanceof Error ? error.message : "The claims server could not be reached. Check the backend deployment and its /api route.";
     if (sessionRestored) {
       state.loginOpen = false;
@@ -865,11 +874,13 @@ function bindEvents() {
   }));
   document.querySelector(".login-form")?.addEventListener("submit", async (event) => {
     event.preventDefault();
+    const generation = ++authGeneration;
     const data = Object.fromEntries(new FormData(event.currentTarget));
     const button = event.currentTarget.querySelector("button[type=submit]"); button.disabled = true;
     let signedIn = false;
     try {
       const user = await signIn(data.email, data.password);
+      if (generation !== authGeneration) return;
       state.assistantHistory=[]; state.assistantBusy=false;
       state.session = { ...user, role: user.role === "customer" ? "user" : "agent", authenticated: true };
       signedIn = true;
@@ -914,6 +925,7 @@ function bindEvents() {
           document.querySelector('.login-form [name="email"]')?.focus();
           return;
         }
+        setCsrfToken(session.csrfToken);
       } catch {}
       state.notice = `Could not sign out: ${error.message}`;
       render();

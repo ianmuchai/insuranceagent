@@ -84,6 +84,8 @@ const state = {
   chatMessages: [],
   claimUpdates: [],
   notificationsExpanded: false,
+  reportFrom: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10),
+  reportTo: new Date().toISOString().slice(0, 10),
 };
 
 function restoreWorkspace() {}
@@ -766,8 +768,15 @@ function taskList(tasks) {
 }
 
 function reportsView(metrics) {
-  const employeeRows = state.employeeReports.length ? state.employeeReports : buildEmployeeReports(seedEmployees.filter((item) => item.id === state.session.profileId), state.leads, state.ledger);
-  return `<section class="reports-layout"><div class="stats-grid report-cards">${statCards(metrics)}<button class="stat-card teal" data-nav="notifications"><small>Alerts</small><strong>${buildNotificationQueue({ clients: state.clients, leads: state.leads, ledger: state.ledger }).length}</strong><span>Automatic notifications</span></button></div><article class="panel report-panel"><div class="panel-title">Per Employee Performance</div>${table(["Employee", "Role", "Assigned Leads", "Won", "Pipeline", "Commission Due", "Target"], employeeRows.map((row) => [`<strong>${escapeHtml(row.name)}</strong>`, escapeHtml(row.role), row.assignedLeads, row.wonPolicies, fmtKES(row.pipelineValue), fmtKES(row.commissionDue), `<div class="progress"><span style="width:${row.targetProgress}%"></span></div><small>${row.targetProgress}%</small>`]))}</article><article class="panel report-panel"><div class="panel-title">Insurance Agent Tool Summary</div><div class="summary-grid"><div><strong>${state.clients.length}</strong><span>Clients managed</span></div><div><strong>${insurers.length}</strong><span>Insurance providers</span></div><div><strong>${metrics.policyCount}</strong><span>Policies tracked</span></div><div><strong>${fmtKES(metrics.premiumAtRisk)}</strong><span>Premium at risk</span></div></div></article></section>`;
+  const hasDatedLeads = state.leads.some((lead) => lead.createdAt);
+  const from = state.reportFrom;
+  const to = state.reportTo;
+  const rangeValid = from && to && from <= to;
+  const periodLeads = hasDatedLeads && rangeValid ? state.leads.filter((lead) => lead.createdAt && lead.createdAt.slice(0, 10) >= from && lead.createdAt.slice(0, 10) <= to) : state.leads;
+  const reportTeam = state.agents.length ? state.agents.filter((agent) => state.session.role !== "agent" || agent.id === state.session.profileId).map((agent) => ({ ...agent, target: 600000 })) : seedEmployees.filter((item) => item.id === state.session.profileId);
+  const employeeRows = buildEmployeeReports(reportTeam, periodLeads, state.ledger);
+  const periodMetrics = { ...metrics, newLeads: periodLeads.filter((lead) => lead.stage === "New").length, followUps: periodLeads.filter((lead) => lead.stage === "Follow Up").length, quotesSent: periodLeads.filter((lead) => lead.stage === "Quotation").length, policiesSold: periodLeads.filter((lead) => lead.stage === "Won").length, totalLeads: periodLeads.length, pipelineValue: periodLeads.filter((lead) => lead.stage !== "Won").reduce((sum, lead) => sum + lead.value, 0) };
+  return `<section class="reports-layout"><form class="panel report-date-filter"><div><strong>Report period</strong><span>Select the dates to include in lead and pipeline results.</span></div><label>From<input type="date" name="reportFrom" value="${escapeHtml(from)}" required /></label><label>To<input type="date" name="reportTo" value="${escapeHtml(to)}" required /></label><button class="primary" type="submit">Apply dates</button>${!rangeValid ? '<p class="report-date-error" role="alert">Choose a start date on or before the end date.</p>' : ""}</form><div class="stats-grid report-cards">${statCards(periodMetrics)}<button class="stat-card teal" data-nav="notifications"><small>Alerts</small><strong>${buildNotificationQueue({ clients: state.clients, leads: state.leads, ledger: state.ledger }).length}</strong><span>Automatic notifications</span></button></div><article class="panel report-panel"><div class="panel-title">Per Employee Performance</div>${table(["Employee", "Role", "Assigned Leads", "Won", "Pipeline", "Commission Due", "Target"], employeeRows.map((row) => [`<strong>${escapeHtml(row.name)}</strong>`, escapeHtml(row.role), row.assignedLeads, row.wonPolicies, fmtKES(row.pipelineValue), fmtKES(row.commissionDue), `<div class="progress"><span style="width:${row.targetProgress}%"></span></div><small>${row.targetProgress}%</small>`]))}</article><article class="panel report-panel"><div class="panel-title">Insurance Agent Tool Summary</div><div class="summary-grid"><div><strong>${state.clients.length}</strong><span>Clients managed</span></div><div><strong>${insurers.length}</strong><span>Insurance providers</span></div><div><strong>${metrics.policyCount}</strong><span>Policies tracked</span></div><div><strong>${fmtKES(metrics.premiumAtRisk)}</strong><span>Premium at risk</span></div></div></article></section>`;
 }
 
 function settingsView() {
@@ -790,6 +799,14 @@ async function parseLeadUploadFile(file) {
   return sheetApi.utils.sheet_to_json(firstSheet, { defval: "" });
 }
 function bindEvents() {
+  document.querySelector(".report-date-filter")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    const from = String(values.get("reportFrom") || "");
+    const to = String(values.get("reportTo") || "");
+    if (!from || !to || from > to) { state.reportFrom = from; state.reportTo = to; render(); return; }
+    state.reportFrom = from; state.reportTo = to; render();
+  });
   if (loginCarouselTimer) clearInterval(loginCarouselTimer);
   const carousel = document.querySelector(".login-carousel");
   document.querySelector("[data-focus-login]")?.addEventListener("click", () => document.querySelector('.login-form [name="email"]')?.focus());

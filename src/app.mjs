@@ -894,7 +894,7 @@ function bindEvents() {
         await refreshWorkspace();
         const claimId = new URL(globalThis.location.href).searchParams.get("claim");
         if (claimId && state.claims.some((claim) => claim.id === claimId)) { state.selectedClaimId = claimId; state.active = "claims"; }
-        state.notice = "Signed in to the workspace.";
+        state.notice = "";
         connectLiveEvents();
       } catch {
         state.notice = "Signed in. Workspace data will retry when the connection is restored.";

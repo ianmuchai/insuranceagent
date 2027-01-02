@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://bizyako-claims-backend.onrender.com/api/:path*"
+      "destination": "/api/router?__route=/api/:path*"
     }
   ]
 }

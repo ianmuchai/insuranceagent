@@ -51,11 +51,11 @@ Set credentials in the hosting provider's encrypted environment settings. Do not
 
 Provider adapters use a generic bearer-token HTTP request and generic HMAC webhook format. The listed claims vendors have different tenant configurations, authentication methods, data contracts, and webhook signatures. A live vendor connection requires customer credentials and a vendor-approved field mapping. Gartner Peer Insights remains a reference entry. Quote comparisons use estimate data and do not retrieve live insurer pricing.
 
-## Online demo on Vercel
+## Vercel frontend with persistent API
 
-The Vercel deployment serves the frontend and API from the same project. The API is implemented in `api/router.mjs`; it seeds demo accounts and sample records automatically, so sign-in does not require `BACKEND_URL`, a Render service, or dashboard environment variables. Use the demo accounts and shared password `DemoPass123!` on the login page.
+The Vercel deployment serves the frontend and forwards `/api/*` to the persistent Node backend at `bizyako-claims-backend.onrender.com`. This keeps login sessions and workspace data in the Render service's mounted SQLite volume. The Vercel function's temporary `/tmp` database must not handle authenticated API requests because separate function instances do not share sessions or data.
 
-This Vercel setup is for online demonstrations. It stores SQLite data under the function's temporary `/tmp` directory, so claims, sessions, and messages can reset when Vercel replaces a function instance. It is not durable storage for production or dependable cross-instance collaboration. The Node/Docker deployment below uses a persistent data volume for those needs.
+Deploy the Render service from `render.yaml`, then set its `APP_ORIGIN` environment variable to the exact public Vercel origin (for example, `https://your-project.vercel.app`, without a trailing slash). Keep that origin synchronized if the Vercel production domain changes. The Vercel rewrite in `vercel.json` assumes the Render service's default hostname; update its destination if Render assigns a different hostname. Sign-in accounts must be provisioned in the persistent backend; Vercel demo seed accounts are not used by this API route.
 
 ## Persistent production hosting
 
